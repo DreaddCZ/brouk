@@ -12,14 +12,14 @@
 
 set -euo pipefail
 
-CEF_VERSION="158.0.3+g8c29be2+chromium-158.0.8127.18"
+CEF_VERSION="158.0.7+g8900448+chromium-158.0.8127.108"
 
 checksum() {
   case "$1" in
-    macosx64) echo 38e5264c72ab4bdc7e3c0889faed8a30496344a7a76a81e2ad6557006d3e24d7 ;;
-    macosarm64) echo eb4877f894615c0f1b806b699c74d19c476696f7716daee22811b883a9e8441f ;;
-    linux64) echo 2c5dfc7c1073f61f2511ab0183e835e0810d6ace7e17811ae9d375faa838fd25 ;;
-    windows64) echo a5659888cca36e3b7fde841c05c67f923065c3bb2d62609ba379c7f79986a02b ;;
+    macosx64) echo 6f1e4bd48023e639dbdca3fa16beaffcefe2903fdace7cb45a1e5a0a7295acd8 ;;
+    macosarm64) echo 45a375d112040bd5b1aa38df1dedb6152b5bc44fd5cf5ee5fca85a3050aa7647 ;;
+    linux64) echo c3000d1c405d083ecc8607908a1c211a1ea069c208a129de32d1fdf462381085 ;;
+    windows64) echo 023833365c59078555fc083642083dfdd047213bc91f2fbf54074089bfc3e9af ;;
     *) echo "Unknown CEF platform: $1" >&2; return 1 ;;
   esac
 }
