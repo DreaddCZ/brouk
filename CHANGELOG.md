@@ -2,6 +2,12 @@
 
 What changed in each release of Brouk. Written by `scripts/release` (spec 019).
 
+## 0.7.2 – 2026-12-07
+
+### Changed
+
+- Updated the web engine to Chromium 158.0.8127.108, which includes the latest security and stability fixes.
+
 ## 0.7.1 – 2026-11-26
 
 ### New
