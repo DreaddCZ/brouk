@@ -6,7 +6,8 @@
 
 ## Download
 
-Builds are on the [releases page](https://github.com/DreaddCZ/brouk-releases/releases): disk images for macOS (signed and notarized by Apple) and an installer for Windows (not code-signed, see [Code signing](#code-signing)). Brouk then updates itself.
+- **Windows:** [Brouk in the Microsoft Store](https://apps.microsoft.com/detail/9PDWZPW6RZ0Z). The Store signs it, so it installs without a SmartScreen warning, and keeps it up to date.
+- **macOS and Windows:** builds are on the [releases page](https://github.com/DreaddCZ/brouk-releases/releases): disk images for macOS (signed and notarized by Apple) and an installer for Windows (not code-signed, see [Code signing](#code-signing)). Brouk then updates itself.
 
 ## Documentation
 
@@ -18,7 +19,7 @@ Builds are on the [releases page](https://github.com/DreaddCZ/brouk-releases/rel
 
 ## Code signing
 
-macOS releases are signed with the maintainer's Apple Developer ID and notarized by Apple. The Windows installer is not code-signed, so Windows SmartScreen warns about an unknown publisher (More info → Run anyway). Updates on both systems are checked against Brouk's own signing key (Ed25519) before they are installed.
+macOS releases are signed with the maintainer's Apple Developer ID and notarized by Apple. The Windows installer is not code-signed, so Windows SmartScreen warns about an unknown publisher (More info → Run anyway); the Microsoft Store version is signed by the Store. Updates on both systems are checked against Brouk's own signing key (Ed25519) before they are installed.
 
 ## Privacy
 

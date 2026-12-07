@@ -76,7 +76,7 @@ reported and leaves the direct download as it is; running the script again
 retries only the Store. If a submission is still in certification, the script
 submits nothing and says so.
 
-**The first submission is made by hand**, because the submission API only
+**The first submission is made by hand** (done: Brouk is live in the Store since 0.7.1), because the submission API only
 changes existing submissions: Partner Center → Apps and games → Brouk →
 Start your submission. Fill in pricing (free), properties (category
 Productivity, privacy policy URL), age ratings, the Store listing (texts from

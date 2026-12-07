@@ -149,7 +149,7 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 
 ## Honest limits
 
-- **macOS first** (Apple Silicon and Intel); Windows later
+- **macOS and Windows** only; the Windows installer is not code-signed (SmartScreen warns), the Microsoft Store version is signed by the Store
 - **No Chrome extensions.** Most of what we install them for is built in; Bitwarden works through its CLI
 - **No passkeys in iCloud Keychain** until the app is signed (security keys work)
 - **No sync** between computers — profiles and settings are exported and imported as files
@@ -177,6 +177,7 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 | Signed releases with automatic updates (stable since 0.5.0, beta channel too) | ✅ in use |
 | Open source (Apache 2.0), with a page of third-party licences | ✅ in use |
 | Windows app (the everyday browser and the work features: passwords with Windows Hello, Bitwarden, autofill, ad blocking, developer tools, link routing with the picker, default browser, per-user installer and automatic updates; stable 0.5.0 out, not code-signed; screen readers next) | 🔧 being built |
+| Microsoft Store (Windows, signed by the Store, updated by the Store; data imported from the direct download) | ✅ in use |
 | VPN per profile | 🔍 being investigated |
 
 <!-- Update this slide before each presentation. -->
@@ -185,7 +186,8 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 
 ## Try it
 
-- Beta builds are signed by Apple and **update themselves**: download from [the releases page](https://github.com/DreaddCZ/brouk-releases/releases)
+- On Windows: get it from the [Microsoft Store](https://apps.microsoft.com/detail/9PDWZPW6RZ0Z)
+- Builds for macOS (signed by Apple) and Windows **update themselves**: download from [the releases page](https://github.com/DreaddCZ/brouk-releases/releases)
 - Bring your worst case: the most accounts, the most clients, the most tabs
 - Tell us what breaks and what is missing — features are specified together with the people who use them
 

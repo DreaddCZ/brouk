@@ -65,8 +65,8 @@ The Store is an **additional** way to get Brouk. The direct download (installer 
 ## Acceptance criteria
 
 - [ ] Every Windows release run builds `Brouk-<version>-x64.msix` from the same files as the installer; the Windows App Certification Kit (WACK) passes on it in CI.
-- [ ] CI installs the package (signed with a throwaway test certificate made in the run), runs the Windows smoke test (024) against it and uninstalls it.
-- [ ] The package declares no restricted capability apart from `runFullTrust`. The Store app reads and writes its settings, profiles and Chromium data in its package's `LocalState\Brouk\` and never writes `%LOCALAPPDATA%\Brouk\`.
+- [x] CI installs the package (signed with a throwaway test certificate made in the run), runs the Windows smoke test (024) against it and uninstalls it.
+- [x] The package declares no restricted capability apart from `runFullTrust`. The Store app reads and writes its settings, profiles and Chromium data in its package's `LocalState\Brouk\` and never writes `%LOCALAPPDATA%\Brouk\`.
 - [ ] At the first start of the Store app with the direct download's data present, Brouk offers Move, Copy and Not now; after Copy the Store app has the same profiles, settings, history, bookmarks and saved passwords and the direct download still has its own; after Move the same, the direct download's data folder is gone and Windows' Installed apps page opens; Not now is not asked again.
 - [ ] Settings → Advanced → Import from the direct download… does the same at any time, replacing the Store app's data; while the direct download runs, Brouk asks to quit it first.
 - [ ] The Store app never checks for or downloads updates of its own; Settings → Updates and About say it is updated by the Microsoft Store. The installer's Brouk behaves as before.
@@ -74,8 +74,8 @@ The Store is an **additional** way to get Brouk. The direct download (installer 
 - [ ] `scripts/release_windows <version>` for a stable release submits the package to the Store without manual steps in Partner Center; for a beta release it does not.
 - [ ] A Store submission passes certification, and Brouk installs from the Store on Windows 10 and 11 x64 without a SmartScreen warning.
 - [ ] Updating through the Store keeps the user's windows and tabs (015).
-- [ ] The privacy policy page is published and linked from the listing and from help; the listing's texts and screenshots are in `store/windows/`.
-- [ ] Help describes installing and updating from the Store; the pitch deck's "Where it stands" shows the Store.
+- [x] The privacy policy page is published and linked from the listing and from help; the listing's texts and screenshots are in `store/windows/`.
+- [x] Help describes installing and updating from the Store; the pitch deck's "Where it stands" shows the Store.
 
 ## Out of scope
 
@@ -109,3 +109,4 @@ None.
 - 2026-11-22: Partner Center assigned the identity: package name `Radekevk.Brouk`, publisher `CN=0DD652F3-DAAB-4C46-B018-097F29A54770`, package family `Radekevk.Brouk_dkfx2a54qv0ce`, Store ID `9PDWZPW6RZ0Z` (https://apps.microsoft.com/detail/9PDWZPW6RZ0Z). They replace the placeholders in `CMakeLists.txt` (`APP_STORE_*`, with `APP_STORE_ID` new).
 - 2026-11-22: released 0.6.0 with the package; the first submission was made by hand in Partner Center and is in certification. Left: WACK in CI; after the listing is live, help's Installing section names the Store and the pitch deck's "Where it stands" shows it; the manual tests of the Store app (Settings → Updates, Check for updates, default browser, the offer to uninstall the installer's copy, a Store update keeping the session, no SmartScreen warning); then status `done`.
 - 2026-11-26: certification refused the restricted capability `unvirtualizedResources` (asked for: why no less privileged way works). The user decided to drop it rather than ask again: the Store app gets its own data folder and imports the direct download's data on request (Move, Copy, Not now at the first start; also in Settings). "Data folder" and "Both installed" above and their acceptance criteria were changed with the user's approval. Choices made while specifying it: the import replaces the Store app's data (no merge), runs at a restart before any data is opened, leaves out Chromium's caches, logs and downloaded updates, and copies the keys in Credential Manager under the Store app's own names. Registry write virtualization stays on too (its switch needs the same capability), so the Store app no longer runs the direct download's uninstaller (its HKCU deletes would be redirected); Move opens Windows' Installed apps instead.
+- 2026-12-07: certification passed with 0.7.1 and Brouk is live in the Store (https://apps.microsoft.com/detail/9PDWZPW6RZ0Z). Help's Installing section, the README and the pitch deck now name the Store. Checked: the package test in CI (install, data in `LocalState\Brouk`, only `runFullTrust`, Move import, uninstall), the privacy page, help and pitch deck. Left before `done`: WACK in CI, and the manual tests of the Store app (`docs/testing/032-microsoft-store.md`: installing from the Store on Windows 10 and 11 without a SmartScreen warning, Copy and Not now, Settings → Updates, default browser, a Store update keeping the session); the next stable release is the first one `scripts/release_windows` submits by itself.

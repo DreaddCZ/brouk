@@ -16,7 +16,9 @@ Brouk is a web browser for work. It keeps several **profiles** side by side in o
 3. Open Brouk from Applications. It is signed and notarized by Apple, so it opens without a warning.
 {/mac}
 {win}
-Download `Brouk-<version>-setup.exe` from the [releases page](https://github.com/DreaddCZ/brouk-releases/releases) and run it. It installs Brouk for you only (in `%LOCALAPPDATA%\Programs\Brouk`), so it needs no administrator rights, and adds it to the Start menu. The installer is not code-signed: Windows SmartScreen warns about an unknown publisher; choose **More info → Run anyway**. Uninstall it in Windows Settings → Apps; your profiles, passwords and settings stay in `%LOCALAPPDATA%\Brouk`.
+The simplest way is [Brouk in the Microsoft Store](https://apps.microsoft.com/detail/9PDWZPW6RZ0Z): the Store signs it, so Windows doesn't warn about it, and the Store keeps it up to date. It is a copy of its own, next to the direct download; see [Microsoft Store](#microsoft-store).
+
+Or download `Brouk-<version>-setup.exe` from the [releases page](https://github.com/DreaddCZ/brouk-releases/releases) and run it. It installs Brouk for you only (in `%LOCALAPPDATA%\Programs\Brouk`), so it needs no administrator rights, and adds it to the Start menu. The installer is not code-signed: Windows SmartScreen warns about an unknown publisher; choose **More info → Run anyway**. Uninstall it in Windows Settings → Apps; your profiles, passwords and settings stay in `%LOCALAPPDATA%\Brouk`.
 {/win}
 
 To make Brouk your default browser, see [Default browser](#link-routing-default-browser).
@@ -49,7 +51,7 @@ Brouk checks only by downloading the update feed; it sends nothing but its versi
 Brouk is in the Microsoft Store for Windows only. On a Mac, install it as described in [Installing](#installing).
 {/mac}
 {win}
-Brouk from the Microsoft Store is a copy of its own, next to the direct download: installing it does not replace the direct download, and each copy has its own profiles, settings, history and passwords. The Store app keeps its data in its own folder under `%LOCALAPPDATA%\Packages` (Settings → Settings files → **Show in File Explorer** opens it). Windows deletes that folder when you uninstall the Store app, so [export](#profiles-export) the profiles you want to keep first.
+Get it from [Brouk's page in the Microsoft Store](https://apps.microsoft.com/detail/9PDWZPW6RZ0Z). Brouk from the Microsoft Store is a copy of its own, next to the direct download: installing it does not replace the direct download, and each copy has its own profiles, settings, history and passwords. The Store app keeps its data in its own folder under `%LOCALAPPDATA%\Packages` (Settings → Settings files → **Show in File Explorer** opens it). Windows deletes that folder when you uninstall the Store app, so [export](#profiles-export) the profiles you want to keep first.
 
 The Store updates it (see [Updates](#updates)). To make it the default browser, Settings → Links opens Windows' default apps page for it.
 
