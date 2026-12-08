@@ -10,11 +10,28 @@ namespace brouk {
 
 namespace {
 
-// Schemes the browser handles itself.
-constexpr std::array<std::string_view, 14> kBrowserSchemes = {
-    "http",       "https",      "ws",          "wss",          "file",
-    "data",       "blob",       "about",       "chrome",       "devtools",
-    "filesystem", "javascript", "view-source", "chrome-error",
+// Schemes the browser handles itself. chrome-extension: Chromium's built-in
+// PDF viewer is a component extension loaded into the PDF's frame
+// (chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/); chrome-untrusted:
+// Chromium's own pages for untrusted content, e.g. print preview's PDF.
+// Chromium itself decides which of their pages a website may load.
+constexpr std::array<std::string_view, 16> kBrowserSchemes = {
+    "http",
+    "https",
+    "ws",
+    "wss",
+    "file",
+    "data",
+    "blob",
+    "about",
+    "chrome",
+    "chrome-extension",
+    "chrome-untrusted",
+    "devtools",
+    "filesystem",
+    "javascript",
+    "view-source",
+    "chrome-error",
 };
 
 // Chrome's ExternalProtocolHandler deny list: schemes that could run code
