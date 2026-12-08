@@ -17,6 +17,17 @@ TEST(ExternalProtocolTest, WebSchemesStayInTheBrowser) {
   EXPECT_EQ(ClassifyScheme("javascript:void(0)"), SchemeHandling::kBrowser);
 }
 
+// Chromium's PDF viewer loads as an extension page in the PDF's frame;
+// treating it as another app's link left every PDF blank.
+TEST(ExternalProtocolTest, ChromiumInternalSchemesAreBrowser) {
+  EXPECT_EQ(
+      ClassifyScheme(
+          "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html"),
+      SchemeHandling::kBrowser);
+  EXPECT_EQ(ClassifyScheme("chrome-untrusted://print/1/0/print.pdf"),
+            SchemeHandling::kBrowser);
+}
+
 TEST(ExternalProtocolTest, AppSchemesAreExternal) {
   EXPECT_EQ(ClassifyScheme("mailto:a@b.c"), SchemeHandling::kExternal);
   EXPECT_EQ(ClassifyScheme("tel:+420123"), SchemeHandling::kExternal);
