@@ -1,6 +1,7 @@
 #include "core/bitwarden_cli.h"
 
 #include <array>
+#include <cctype>
 #include <utility>
 
 #include "core/crypto.h"
@@ -46,22 +47,48 @@ std::string_view Trim(std::string_view text) {
   return text;
 }
 
-// The message of a failed command: its last line that is not part of a
-// stack trace, at most 300 characters.
+// Whether `line` starts like a JavaScript error: "Error: …",
+// "TypeError: …" or "Error [ERR_SOMETHING]: …".
+bool IsErrorHeading(std::string_view line) {
+  std::size_t name_end = 0;
+  while (name_end < line.size() &&
+         (std::isalnum(static_cast<unsigned char>(line[name_end])) != 0 ||
+          line[name_end] == '_' || line[name_end] == '.')) {
+    ++name_end;
+  }
+  std::string_view name = line.substr(0, name_end);
+  if (!name.ends_with("Error") && !name.ends_with("Exception")) {
+    return false;
+  }
+  std::string_view rest = line.substr(name_end);
+  return rest.starts_with(':') || rest.starts_with(" [");
+}
+
+// The message of a failed command, at most 300 characters. When Node.js
+// itself fails (an uncaught error), it prints the source line, the error,
+// its stack and "Node.js v26.1.0" last: the error is the message then.
+// Otherwise it is the last line that is not part of a stack trace.
 std::string FailureMessage(const ProcessOutput& output) {
   std::string_view text = output.err.empty() ? output.out : output.err;
   std::string_view message;
+  std::string_view error;
   while (!text.empty()) {
     std::size_t end = text.find('\n');
     std::string_view line = text.substr(0, end);
     if (!line.empty() && line.front() != ' ' && line.front() != '\t' &&
-        !Trim(line).empty()) {
+        !Trim(line).empty() && !line.starts_with("Node.js v")) {
       message = Trim(line);
+      if (error.empty() && IsErrorHeading(message)) {
+        error = message;
+      }
     }
     if (end == std::string_view::npos) {
       break;
     }
     text.remove_prefix(end + 1);
+  }
+  if (!error.empty()) {
+    message = error;
   }
   return std::string(message.substr(0, 300));
 }
