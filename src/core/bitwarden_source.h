@@ -45,6 +45,10 @@ class BitwardenSource {
     std::string server_url;  // Empty: Bitwarden's US cloud.
     // Why the status is not known (`bw` failed), for the user.
     std::string problem;
+    // `bw status` names an account, but unlocking says it is not signed in
+    // (its sign-in expired or was ended on the server): signing out and in
+    // again fixes it. Set by whoever saw the unlock fail.
+    bool sign_in_expired = false;
   };
 
   struct Options {

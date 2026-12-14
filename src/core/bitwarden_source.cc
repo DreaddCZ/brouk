@@ -103,8 +103,9 @@ std::optional<Error> BitwardenSource::Unlock(std::string_view master_password,
     return Error{"The Bitwarden CLI was not found."};
   }
   if (status.state == State::kLoggedOut) {
-    return Error{status.problem.empty() ? "Bitwarden is not signed in."
-                                        : status.problem};
+    return Error{status.problem.empty()
+                     ? std::string(kBitwardenNotSignedInError)
+                     : status.problem};
   }
   Lock(false);
   Result<std::string> session = cli_->Unlock(master_password);
@@ -301,6 +302,23 @@ std::string BitwardenSetupSteps(const BitwardenSource::Status& status,
            "4. Come back and click the key icon again.\n\n"
            "If bw is installed elsewhere, set its path in Settings → "
            "Passwords → Bitwarden CLI.";
+  }
+  if (status.sign_in_expired) {
+    // `bw` still has the account, so `bw login` alone would refuse.
+    std::string steps =
+        "This profile's passwords come from Bitwarden, but the Bitwarden "
+        "CLI's (bw) sign-in";
+    if (!status.user_email.empty()) {
+      steps += " as " + status.user_email;
+    }
+    steps += " no longer works: Bitwarden asks you to sign in again.\n\n";
+    steps += "1. Sign out and in again in " + std::string(kTerminal);
+    if (!status.server_url.empty()) {
+      steps += " (server " + status.server_url + ")";
+    }
+    steps += ":\n   bw logout\n   " + login + "\n";
+    steps += "2. Come back and unlock Bitwarden again.";
+    return steps;
   }
   std::string steps =
       "This profile's passwords come from Bitwarden, but the Bitwarden CLI "

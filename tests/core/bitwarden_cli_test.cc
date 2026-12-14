@@ -176,6 +176,11 @@ TEST(BitwardenCliTest, NodeCrashShowsTheErrorNotTheNodeVersion) {
   EXPECT_EQ(cli.Unlock("pw").error().message,
             "Bitwarden failed: TypeError [ERR_INVALID_ARG_TYPE]: The \"data\" "
             "argument is wrong");
+  // The answer on the standard output, a crash on the error output.
+  bw.answer.out = "You are not logged in.";
+  bw.answer.err = "TypeError: x\n    at frame\n\nNode.js v26.12.1\n";
+  EXPECT_EQ(cli.Unlock("pw").error().message, kBitwardenNotSignedInError);
+  bw.answer.out = "";
   // Only the version line: the exit code says more than it does.
   bw.answer.err = "Node.js v26.12.1\n";
   EXPECT_EQ(cli.Unlock("pw").error().message, "Bitwarden failed: exit code 1");

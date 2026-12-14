@@ -26,6 +26,8 @@ struct FakeBw {
   std::string server = "https://vault.example.com";
   std::string master_password = "correct";
   std::string valid_session = "session-1";
+  // False: `bw status` names the account, but its sign-in no longer works.
+  bool signed_in = true;
   std::map<std::string, std::string> answers = {
       {"list items", std::string(kItems)},
       {"list folders",
@@ -60,7 +62,10 @@ struct FakeBw {
           R"(","userEmail":"user@example.com","userId":"u1","status":")" +
           status + R"("})";
     } else if (command == "unlock --passwordenv") {
-      if (Env(request, "BW_PASSWORD") != master_password) {
+      if (!signed_in) {
+        output.exit_code = 1;
+        output.err = "You are not logged in.";
+      } else if (Env(request, "BW_PASSWORD") != master_password) {
         output.exit_code = 1;
         output.err = "Invalid master password.";
       } else {
@@ -132,6 +137,16 @@ TEST(BitwardenSourceTest, StatusWhenLoggedOut) {
   std::optional<Error> error = f.source.Unlock("correct", 0);
   ASSERT_TRUE(error);
   EXPECT_EQ(error->message, "Bitwarden is not signed in.");
+}
+
+TEST(BitwardenSourceTest, UnlockWhenTheSignInNoLongerWorks) {
+  Fixture f;
+  f.bw.signed_in = false;
+  EXPECT_EQ(f.source.CheckStatus().state, BitwardenSource::State::kLocked);
+  std::optional<Error> error = f.source.Unlock("correct", 0);
+  ASSERT_TRUE(error);
+  EXPECT_EQ(error->message, kBitwardenNotSignedInError);
+  EXPECT_FALSE(f.source.unlocked());
 }
 
 TEST(BitwardenSourceTest, UnlockFindAndLock) {
@@ -329,6 +344,7 @@ TEST(BitwardenSourceTest, SetupSteps) {
   std::string steps = BitwardenSetupSteps(status, "");
   EXPECT_NE(steps.find("bw config server"), std::string::npos);
   EXPECT_NE(steps.find("bw login"), std::string::npos);
+  EXPECT_EQ(steps.find("bw logout"), std::string::npos);
 
   status.server_url = "https://vault.example.com";
   steps = BitwardenSetupSteps(status, "/data/certificates.pem");
@@ -344,6 +360,22 @@ TEST(BitwardenSourceTest, SetupSteps) {
       std::string::npos);
 #endif
   EXPECT_EQ(steps.find("bw config server"), std::string::npos);
+}
+
+// `bw login` refuses while `bw` still has the account: sign out first.
+TEST(BitwardenSourceTest, SetupStepsWhenTheSignInExpired) {
+  BitwardenSource::Status status;
+  status.state = BitwardenSource::State::kLoggedOut;
+  status.sign_in_expired = true;
+  status.user_email = "user@example.com";
+  status.server_url = "https://vault.example.com";
+  std::string steps = BitwardenSetupSteps(status, "/data/certificates.pem");
+  EXPECT_NE(steps.find("user@example.com"), std::string::npos);
+  EXPECT_NE(steps.find("https://vault.example.com"), std::string::npos);
+  std::size_t logout = steps.find("bw logout");
+  ASSERT_NE(logout, std::string::npos);
+  EXPECT_NE(steps.find("certificates.pem"), std::string::npos);
+  EXPECT_GT(steps.find("bw login"), logout);
 }
 
 }  // namespace

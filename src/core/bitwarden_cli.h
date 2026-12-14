@@ -20,6 +20,10 @@ namespace brouk {
 // user unlocks again.
 inline constexpr std::string_view kBitwardenLockedError =
     "The Bitwarden vault is locked.";
+// The message of an error that means `bw` has no signed-in account (or its
+// sign-in no longer works): the user signs in again in a terminal.
+inline constexpr std::string_view kBitwardenNotSignedInError =
+    "Bitwarden is not signed in.";
 
 // Where the Bitwarden CLI is: `setting` (the "Bitwarden CLI" setting) if not
 // empty, else the first `bw` in Homebrew's folders and then `search_path`

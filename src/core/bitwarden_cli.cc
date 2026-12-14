@@ -97,16 +97,22 @@ Error ErrorOf(const ProcessOutput& output) {
   if (output.timed_out) {
     return Error{"Bitwarden did not answer in time."};
   }
-  std::string message = FailureMessage(output);
-  if (message.find("Vault is locked") != std::string::npos) {
+  // `bw` writes some answers to its standard output and Node.js may add
+  // warnings or a crash on the error output: both are looked at.
+  auto said = [&output](std::string_view phrase) {
+    return output.err.find(phrase) != std::string::npos ||
+           output.out.find(phrase) != std::string::npos;
+  };
+  if (said("Vault is locked")) {
     return Error{std::string(kBitwardenLockedError)};
   }
-  if (message.find("not logged in") != std::string::npos) {
-    return Error{"Bitwarden is not signed in."};
+  if (said("not logged in")) {
+    return Error{std::string(kBitwardenNotSignedInError)};
   }
-  if (message.find("Invalid master password") != std::string::npos) {
+  if (said("Invalid master password")) {
     return Error{"The master password is not correct."};
   }
+  std::string message = FailureMessage(output);
   if (message.empty()) {
     message = "exit code " + std::to_string(output.exit_code);
   }

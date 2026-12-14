@@ -1064,7 +1064,19 @@ void PasswordTab::AskMasterPassword(const BitwardenUnlockState& state) {
         }
         self->manager_->UnlockBitwarden(
             std::move(password), [weak, result = std::move(result)](
-                                     const std::optional<Error>& failed) {
+                                     const std::optional<Error>& failed,
+                                     const std::string& setup_steps) {
+              if (failed && !setup_steps.empty()) {
+                // No password helps: the dialog closes and the steps show.
+                result(std::nullopt);
+                if (std::shared_ptr<PasswordTab> tab = weak.lock();
+                    tab && tab->delegate_) {
+                  tab->unlocking_ = false;
+                  tab->delegate_->ShowPasswordMessage("Sign in to Bitwarden",
+                                                      setup_steps);
+                }
+                return;
+              }
               if (failed) {
                 result(failed->message);
                 return;
@@ -1126,7 +1138,17 @@ void PasswordTab::AskRepromptPassword(std::function<void()> then) {
         // session); the logins stay the same.
         self->manager_->UnlockBitwarden(
             std::move(password), [weak, then, result = std::move(result)](
-                                     const std::optional<Error>& failed) {
+                                     const std::optional<Error>& failed,
+                                     const std::string& setup_steps) {
+              if (failed && !setup_steps.empty()) {
+                result(std::nullopt);
+                if (std::shared_ptr<PasswordTab> tab = weak.lock();
+                    tab && tab->delegate_) {
+                  tab->delegate_->ShowPasswordMessage("Sign in to Bitwarden",
+                                                      setup_steps);
+                }
+                return;
+              }
               if (failed) {
                 result(failed->message);
                 return;

@@ -42,6 +42,7 @@ Settings → [Passwords](#settings-passwords) → **Passwords** → **Bitwarden*
 **Using it:**
 
 - While the vault is locked, the key icon shows a **lock**, and login fields offer **Unlock Bitwarden…**. Enter your master password; Brouk shows progress while `bw` unlocks, and a wrong password is shown in the same dialog.
+- If Bitwarden has ended the CLI's sign-in (it expired, or you signed out of all sessions), unlocking cannot work: Brouk closes the dialog and shows the commands to sign in again, `bw logout` and then `bw login`.
 - With {mac}**Unlock Bitwarden with Touch ID**{/mac}{win}**Unlock Bitwarden with Windows Hello**{/win} on (the default), later unlocks — also after a restart — ask only for {mac}Touch ID{/mac}{win}Windows Hello (face, fingerprint or PIN; without Windows Hello the master password is asked){/win}.
 - The vault locks after 15 minutes without use (**Lock Bitwarden after**), when the {mac}Mac sleeps or the screen locks{/mac}{win}PC sleeps or you lock it ({key:win+l}){/win}, and with **Lock Bitwarden** on the passwords page.
 - Logins match pages as in Bitwarden, following each item's URI match setting (by default, every host of the site).
