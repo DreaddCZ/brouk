@@ -186,7 +186,6 @@ bool Selectable(const brouk::PasswordMenuItem& item) {
 @implementation BRPasswordMenu {
   NSPanel* _panel;
   NSMutableArray<BRPasswordRowView*>* _rows;
-  __weak NSWindow* _parent;
   brouk::PasswordMenuDone _done;
   NSInteger _selected;
 }
@@ -270,7 +269,6 @@ bool Selectable(const brouk::PasswordMenuItem& item) {
     [_rows addObject:row];
   }
   [self select:-1];
-  _parent = view.window;
   [view.window addChildWindow:_panel ordered:NSWindowAbove];
   [_panel orderFront:nil];
 }
@@ -282,13 +280,25 @@ bool Selectable(const brouk::PasswordMenuItem& item) {
   }
 }
 
+- (void)dealloc {
+  // A child window outlives its owner: it would stay over the browser window,
+  // its rows answering no one.
+  [self detachPanel];
+}
+
+// Even when the panel is not visible (the window was minimised or on
+// another Space): a child window left attached shows again with its parent.
+- (void)detachPanel {
+  if (_panel) {
+    [_panel.parentWindow removeChildWindow:_panel];
+    [_panel orderOut:nil];
+  }
+}
+
 - (void)finish:(NSInteger)index {
   brouk::PasswordMenuDone done = std::move(_done);
   _done = nullptr;
-  if (_panel.isVisible) {
-    [_parent removeChildWindow:_panel];
-    [_panel orderOut:nil];
-  }
+  [self detachPanel];
   _selected = -1;
   if (done) {
     done(static_cast<int>(index));

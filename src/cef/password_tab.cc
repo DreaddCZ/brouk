@@ -156,8 +156,10 @@ void PasswordTab::HandleMessage(const CefRefPtr<CefBrowser>& browser,
   if (kind == kFormsKindForms) {
     OnForms(frame, json);
   } else if (kind == kFormsKindFocus) {
+    ++focus_serial_;
     OnFocus(frame, json);
   } else if (kind == kFormsKindBlur) {
+    ++focus_serial_;
     delegate_->HidePasswordMenu();
   } else if (kind == kFormsKindSubmit) {
     OnSubmit(frame, json);
@@ -349,8 +351,10 @@ void PasswordTab::OnFocus(const CefRefPtr<CefFrame>& frame,
   }
   std::weak_ptr<PasswordTab> weak = weak_from_this();
   if (Stale(it->second)) {
-    LookUp(frame_id, [weak, frame, json] {
-      if (std::shared_ptr<PasswordTab> self = weak.lock()) {
+    // `bw` may take seconds: by then the user may have left the field.
+    LookUp(frame_id, [weak, frame, json, serial = focus_serial_] {
+      std::shared_ptr<PasswordTab> self = weak.lock();
+      if (self && self->focus_serial_ == serial) {
         self->OnFocus(frame, json);
       }
     });
@@ -539,6 +543,7 @@ void PasswordTab::OnMainFrameLoadStart() {
   if (!delegate_) {
     return;
   }
+  ++focus_serial_;
   delegate_->HidePasswordMenu();
   // An unanswered prompt lasts until the user moves on to another page
   // (a script forwarding right after the login does not count).

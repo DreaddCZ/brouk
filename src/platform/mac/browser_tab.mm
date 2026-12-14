@@ -81,7 +81,6 @@ NSString* StripFragment(NSString* url) {
                            done:(brouk::ExternalProtocolDone)done;
 - (void)showPasswordMenu:(const brouk::PasswordMenu&)menu
                     done:(brouk::PasswordMenuDone)done;
-- (void)hidePasswordMenu;
 - (BOOL)handlePasswordMenuKey:(int)keyCode;
 - (void)handlePasswordIcon:(brouk::PasswordIcon)icon;
 @end
@@ -1841,6 +1840,8 @@ class TabInternalPageBridge : public InternalPageDelegate {
 
 - (void)handleBrowserClosed {
   _browser = nullptr;
+  [_passwordMenu close];
+  _passwordMenu = nil;
   // CEF closes the tab's DevTools with it; drop its objects now.
   [_dock detach];
   _dock = nil;

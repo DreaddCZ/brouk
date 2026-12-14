@@ -1115,6 +1115,9 @@ NSButton* ToolbarButton(NSString* symbol,
       BOOL hidden = tab != active;
       if (tab.tabView.hidden != hidden) {
         tab.tabView.hidden = hidden;
+        if (hidden) {
+          [tab hidePasswordMenu];
+        }
       }
     }
     item.tabs = tabs;
@@ -2297,6 +2300,7 @@ NSButton* ToolbarButton(NSString* symbol,
     }
     _model->RemoveTab(tabId);
     [_tabs removeObjectForKey:@(tabId)];
+    [tab hidePasswordMenu];
     [tab.tabView removeFromSuperview];
     [moved addObject:entry];
   }
