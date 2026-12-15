@@ -1,7 +1,10 @@
 #include "core/request_rules.h"
 
+#include <cstddef>
 #include <filesystem>
+#include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -145,6 +148,60 @@ TEST(RequestRulesTest, FileRoundTrip) {
   EXPECT_TRUE(problems.empty());
   EXPECT_EQ(back.rules.size(), 1u);
   EXPECT_TRUE(LoadRequestRules(dir / "missing.yaml", problems).rules.empty());
+  std::filesystem::remove_all(dir);
+}
+
+// A header rule the Rules tool saves is read back from the file (live
+// reload) and must still add its header, with any valid name, on the first
+// load and on every reload of the page.
+TEST(RequestRulesTest, RandomHeaderSurvivesSaveAndReload) {
+  constexpr std::string_view kTokenChars =
+      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+      "!#$%&'*+-.^_`|~";
+  std::mt19937 random(20261208);  // Fixed seed: failures reproduce.
+  std::uniform_int_distribution<std::size_t> pick(0, kTokenChars.size() - 1);
+  std::uniform_int_distribution<std::size_t> length(1, 40);
+  const std::vector<std::string> values = {"rule-works",
+                                           "Bearer abc.def:ghi",
+                                           "#not-a-comment",
+                                           "true",
+                                           "123",
+                                           "a: b",
+                                           "{\"json\": [1]}",
+                                           "*",
+                                           "",
+                                           " spaced "};
+  std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / "brouk-rules-random-test";
+  std::filesystem::remove_all(dir);
+  for (int round = 0; round < 50; ++round) {
+    std::string header;
+    for (std::size_t i = length(random); i > 0; --i) {
+      header += kTokenChars[pick(random)];
+    }
+    const std::string& value = values[round % values.size()];
+    SCOPED_TRACE("header '" + header + "' value '" + value + "'");
+    RequestRuleSet set;
+    set.rules = {Rule("*.example.com", RequestRule::Action::kSetRequestHeader,
+                      header, value)};
+    ASSERT_FALSE(ValidateRequestRule(set.rules[0]));
+    ASSERT_FALSE(SaveRequestRules(dir / "request-rules.yaml", set));
+    std::vector<std::string> problems;
+    RequestRuleSet back =
+        LoadRequestRules(dir / "request-rules.yaml", problems);
+    EXPECT_TRUE(problems.empty());
+    ASSERT_EQ(back.rules.size(), 1u);
+    EXPECT_EQ(back.rules[0].header, header);
+    EXPECT_EQ(back.rules[0].value, value);
+    ASSERT_TRUE(HasActiveRules(back));
+    const std::string url = "https://app.example.com/page?x=1";
+    for (int load = 0; load < 2; ++load) {  // First load, then reload.
+      EXPECT_TRUE(DecideRequest(back, url).changes_request_headers);
+      Headers headers =
+          ApplyRequestHeaderRules(back, url, {{"Accept", "text/html"}});
+      EXPECT_EQ(headers, (Headers{{"Accept", "text/html"}, {header, value}}));
+    }
+  }
   std::filesystem::remove_all(dir);
 }
 
