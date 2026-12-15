@@ -147,6 +147,45 @@ TEST(BitwardenCliTest, ErrorsInPlainWords) {
   EXPECT_EQ(cli.Sync("s")->message, "Bitwarden did not answer in time.");
 }
 
+// Node.js ends an uncaught error with its version: the error is the message.
+TEST(BitwardenCliTest, NodeCrashShowsTheErrorNotTheNodeVersion) {
+  FakeBw bw;
+  BitwardenCli cli = bw.Cli();
+  bw.answer.exit_code = 1;
+  bw.answer.err =
+      "node:internal/modules/cjs/loader:1228\n"
+      "  throw err;\n"
+      "  ^\n"
+      "\n"
+      "Error: Cannot find module 'argon2'\n"
+      "Require stack:\n"
+      "- /opt/homebrew/lib/node_modules/@bitwarden/cli/build/bw.js\n"
+      "    at Module._resolveFilename (node:internal:1:2) {\n"
+      "  code: 'MODULE_NOT_FOUND'\n"
+      "}\n"
+      "\n"
+      "Node.js v26.12.1\n";
+  EXPECT_EQ(cli.Unlock("pw").error().message,
+            "Bitwarden failed: Error: Cannot find module 'argon2'");
+  bw.answer.err =
+      "/opt/homebrew/lib/node_modules/@bitwarden/cli/build/bw.js:2\n"
+      "TypeError [ERR_INVALID_ARG_TYPE]: The \"data\" argument is wrong\n"
+      "    at frame (bw.js:1:2)\n"
+      "\n"
+      "Node.js v26.12.1\n";
+  EXPECT_EQ(cli.Unlock("pw").error().message,
+            "Bitwarden failed: TypeError [ERR_INVALID_ARG_TYPE]: The \"data\" "
+            "argument is wrong");
+  // The answer on the standard output, a crash on the error output.
+  bw.answer.out = "You are not logged in.";
+  bw.answer.err = "TypeError: x\n    at frame\n\nNode.js v26.12.1\n";
+  EXPECT_EQ(cli.Unlock("pw").error().message, kBitwardenNotSignedInError);
+  bw.answer.out = "";
+  // Only the version line: the exit code says more than it does.
+  bw.answer.err = "Node.js v26.12.1\n";
+  EXPECT_EQ(cli.Unlock("pw").error().message, "Bitwarden failed: exit code 1");
+}
+
 TEST(BitwardenCliTest, NoiseOnStandardErrorIsIgnoredWhenItWorked) {
   // Seen with a self-hosted server that lacks a newer API: bw logs an error
   // but the command works.

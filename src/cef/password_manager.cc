@@ -106,6 +106,20 @@ struct PasswordManager::State {
   }
 };
 
+namespace {
+
+// The steps for a missing or signed-out `bw` (008). On the password thread.
+std::string SetupSteps(const BitwardenSource::Certificates& certificates,
+                       const BitwardenSource::Status& status) {
+  std::filesystem::path file;
+  if (certificates && !status.server_url.empty()) {
+    file = certificates(status.server_url);
+  }
+  return BitwardenSetupSteps(status, file);
+}
+
+}  // namespace
+
 PasswordManager::PasswordManager(
     std::function<std::filesystem::path(const ProfileId&)> database_path,
     std::shared_ptr<SecretStore> keychain)
@@ -349,11 +363,7 @@ void PasswordManager::BitwardenState(UnlockStateDone done) {
     }
     if (status.state == BitwardenSource::State::kNoCli ||
         status.state == BitwardenSource::State::kLoggedOut) {
-      std::filesystem::path certificates;
-      if (state.certificates && !status.server_url.empty()) {
-        certificates = state.certificates(status.server_url);
-      }
-      answer->setup_steps = BitwardenSetupSteps(status, certificates);
+      answer->setup_steps = SetupSteps(state.certificates, status);
     } else if (state.touch_id && !status.user_id.empty()) {
       Result<std::optional<std::string>> kept =
           state.keychain->Read(BitwardenSessionAccount(status.user_id));
@@ -375,13 +385,25 @@ void PasswordManager::BitwardenState(UnlockStateDone done) {
 }
 
 void PasswordManager::UnlockBitwarden(std::string master_password,
-                                      ErrorDone done) {
+                                      UnlockDone done) {
   CEF_REQUIRE_UI_THREAD();
   std::weak_ptr<Mirror> mirror = mirror_;
   Post([password = std::move(master_password), done = std::move(done),
         mirror](State& state) mutable {
     std::optional<Error> error = state.bitwarden->Unlock(password, Now());
     Wipe(password);
+    std::string setup_steps;
+    if (error && error->message == kBitwardenNotSignedInError) {
+      // Unlocking checks the status first: if it still names an account,
+      // that account's sign-in no longer works.
+      BitwardenSource::Status status = state.bitwarden->CheckStatus();
+      if (status.state == BitwardenSource::State::kLocked ||
+          status.state == BitwardenSource::State::kUnlocked) {
+        status.state = BitwardenSource::State::kLoggedOut;
+        status.sign_in_expired = true;
+      }
+      setup_steps = SetupSteps(state.certificates, status);
+    }
     if (!error && state.touch_id) {
       BitwardenSource::Status status = state.bitwarden->CheckStatus();
       state.user_id = status.user_id;
@@ -391,16 +413,16 @@ void PasswordManager::UnlockBitwarden(std::string master_password,
       }
     }
     bool unlocked = state.bitwarden->unlocked();
-    PostToUi(
-        [error = std::move(error), done = std::move(done), mirror, unlocked] {
-          if (std::shared_ptr<Mirror> m = mirror.lock()) {
-            m->unlocked = unlocked;
-            ++m->generation;
-          }
-          if (done) {
-            done(error);
-          }
-        });
+    PostToUi([error = std::move(error), steps = std::move(setup_steps),
+              done = std::move(done), mirror, unlocked] {
+      if (std::shared_ptr<Mirror> m = mirror.lock()) {
+        m->unlocked = unlocked;
+        ++m->generation;
+      }
+      if (done) {
+        done(error, steps);
+      }
+    });
   });
   // Pulls the latest vault from the server once unlocked.
   Post([](State& state) {

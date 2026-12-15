@@ -156,8 +156,10 @@ void PasswordTab::HandleMessage(const CefRefPtr<CefBrowser>& browser,
   if (kind == kFormsKindForms) {
     OnForms(frame, json);
   } else if (kind == kFormsKindFocus) {
+    ++focus_serial_;
     OnFocus(frame, json);
   } else if (kind == kFormsKindBlur) {
+    ++focus_serial_;
     delegate_->HidePasswordMenu();
   } else if (kind == kFormsKindSubmit) {
     OnSubmit(frame, json);
@@ -349,8 +351,10 @@ void PasswordTab::OnFocus(const CefRefPtr<CefFrame>& frame,
   }
   std::weak_ptr<PasswordTab> weak = weak_from_this();
   if (Stale(it->second)) {
-    LookUp(frame_id, [weak, frame, json] {
-      if (std::shared_ptr<PasswordTab> self = weak.lock()) {
+    // `bw` may take seconds: by then the user may have left the field.
+    LookUp(frame_id, [weak, frame, json, serial = focus_serial_] {
+      std::shared_ptr<PasswordTab> self = weak.lock();
+      if (self && self->focus_serial_ == serial) {
         self->OnFocus(frame, json);
       }
     });
@@ -539,6 +543,7 @@ void PasswordTab::OnMainFrameLoadStart() {
   if (!delegate_) {
     return;
   }
+  ++focus_serial_;
   delegate_->HidePasswordMenu();
   // An unanswered prompt lasts until the user moves on to another page
   // (a script forwarding right after the login does not count).
@@ -1059,7 +1064,19 @@ void PasswordTab::AskMasterPassword(const BitwardenUnlockState& state) {
         }
         self->manager_->UnlockBitwarden(
             std::move(password), [weak, result = std::move(result)](
-                                     const std::optional<Error>& failed) {
+                                     const std::optional<Error>& failed,
+                                     const std::string& setup_steps) {
+              if (failed && !setup_steps.empty()) {
+                // No password helps: the dialog closes and the steps show.
+                result(std::nullopt);
+                if (std::shared_ptr<PasswordTab> tab = weak.lock();
+                    tab && tab->delegate_) {
+                  tab->unlocking_ = false;
+                  tab->delegate_->ShowPasswordMessage("Sign in to Bitwarden",
+                                                      setup_steps);
+                }
+                return;
+              }
               if (failed) {
                 result(failed->message);
                 return;
@@ -1121,7 +1138,17 @@ void PasswordTab::AskRepromptPassword(std::function<void()> then) {
         // session); the logins stay the same.
         self->manager_->UnlockBitwarden(
             std::move(password), [weak, then, result = std::move(result)](
-                                     const std::optional<Error>& failed) {
+                                     const std::optional<Error>& failed,
+                                     const std::string& setup_steps) {
+              if (failed && !setup_steps.empty()) {
+                result(std::nullopt);
+                if (std::shared_ptr<PasswordTab> tab = weak.lock();
+                    tab && tab->delegate_) {
+                  tab->delegate_->ShowPasswordMessage("Sign in to Bitwarden",
+                                                      setup_steps);
+                }
+                return;
+              }
               if (failed) {
                 result(failed->message);
                 return;

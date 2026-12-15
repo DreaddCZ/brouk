@@ -126,8 +126,11 @@ class PasswordManager {
   void BitwardenState(UnlockStateDone done);
   // Unlocks with the master password (also the "re-prompt" check, which
   // starts a new session). With "Unlock with Touch ID", the session key is
-  // then kept in the keychain.
-  void UnlockBitwarden(std::string master_password, ErrorDone done);
+  // then kept in the keychain. When `bw` turns out not to be signed in,
+  // `setup_steps` says what the user does (else it is empty).
+  using UnlockDone = std::function<void(std::optional<Error> error,
+                                        const std::string& setup_steps)>;
+  void UnlockBitwarden(std::string master_password, UnlockDone done);
   // Unlocks with the kept session key, after the user passed Touch ID.
   void UnlockBitwardenWithStoredSession(ErrorDone done);
   // Locks now (the passwords page; the Mac sleeps or the screen locks).

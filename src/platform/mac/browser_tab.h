@@ -133,6 +133,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)passwordKeyIconClicked;
 // The tab is back in front: a save prompt that waited shows (008).
 - (void)showWaitingPasswordPrompt;
+// Closes the password drop-down under a field (008), e.g. when another
+// tab is shown: it is a window of its own and would stay over the page.
+- (void)hidePasswordMenu;
 
 @property(nonatomic, readonly) brouk::TabId tabId;
 @property(nonatomic, weak) id<BRTabDelegate> delegate;

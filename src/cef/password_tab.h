@@ -300,6 +300,9 @@ class PasswordTab : public std::enable_shared_from_this<PasswordTab> {
   std::optional<Prompt> prompt_;
   bool unlocking_ = false;    // The unlock flow is running.
   bool unlock_busy_ = false;  // `bw` is unlocking (no dialog shows it).
+  // Counts focus changes (focus, blur, a new page): a drop-down waiting for
+  // a lookup shows only if the field it is for still has the focus.
+  int focus_serial_ = 0;
 };
 
 }  // namespace brouk
