@@ -41,7 +41,7 @@ Priority: `P1` (must have) · `P2` (should have) · `P3` (nice to have)
 | 014 | [Downloads](014-downloads.md) | done | P2 |
 | 015 | [Session restore](015-session-restore.md) | done | P1 |
 | 016 | [Help](016-help.md) | done | P2 |
-| 017 | [VPN per profile](017-profile-vpn.md) | draft | P2 |
+| 017 | [Proxy per profile](017-profile-proxy.md) | ready | P2 |
 | 018 | [Feedback and issue reporting](018-feedback.md) | draft | P2 |
 | 019 | [Release pipeline and automatic updates](019-release-pipeline.md) | done — in use since 0.1.0 | P2 |
 | 020 | [Task manager](020-task-manager.md) | done | P2 |
@@ -71,7 +71,7 @@ Build order. Each milestone ends with a build the user tests on their Macs.
 | **M5 – Developer tools** | Dock, per-tab toggle, own tools, request rules, API export, remote debugging. | 006 |
 | **W1–W4 – Windows** | The Windows app in four stages: browse the web, everyday browser, work features, release. | 024 |
 | **Next – Tab dragging** | Reorder profile groups; drag tabs and groups to other windows or new windows, macOS and Windows. | 026 |
-| **Later** | In an order to be agreed: | 007, 008, 009, 011, 013, 014, 017 (after checking company computers), 018 and 019 (at the start of phase 2, before the first beta testers), 021 (later phase) |
+| **Later** | In an order to be agreed: | 007, 008, 009, 011, 013, 014, 017, 018 and 019 (at the start of phase 2, before the first beta testers), 021 (later phase) |
 
 2026-10-22 (user's decision): the rest of 012 (folder upload and file drop, pinch zoom, Picture-in-Picture, permissions in settings) is postponed; profiles (005) come next, on top of the configuration foundation from 004 that they need (settings files, typed settings, live reload). The settings page of 004 follows later.
 
@@ -82,6 +82,8 @@ Build order. Each milestone ends with a build the user tests on their Macs.
 2026-10-23 (user's decision): help (016) is built last, after all other specs; until then, rule 7 in `CLAUDE.md` keeps the help text for each change in its pull request.
 
 2026-10-24 (user's decision): VPN per profile (017) goes to the later part of the roadmap; first the user checks what is possible on company computers (admin rights, installed tools).
+
+2026-12-15 (user's decision): 017 rewritten from VPN per profile to proxy per profile (manual proxy, PAC or SSH tunnel per profile, as in Firefox); the VPN runs in a local container the user manages. It no longer waits for checking company computers.
 
 2026-10-25 (user's decision): feedback and issue reporting (018) is for the first beta testers, so it is built at the start of phase 2, for macOS and later Windows.
 

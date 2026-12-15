@@ -38,7 +38,7 @@ Always included, and shown in a "What will be sent" section of the form before s
 - operating system and version (for example "macOS 15.4" or "Windows 11 24H2, build 26100"), and CPU architecture (Apple Silicon, Intel, x64, ARM64);
 - display count and scale factors, system language, light or dark appearance;
 - number of profiles, windows and tabs (counts only, no names);
-- which optional features are switched on, for example ad blocking, dev tools in the current tab, password source type, VPN route type (017) — no names, hosts or values;
+- which optional features are switched on, for example ad blocking, dev tools in the current tab, password source type, proxy mode (017) — no names, hosts or values;
 - a random **installation ID**, created on first use and stored in the global settings, used only to group reports and limit their rate. It can be reset in settings.
 
 **Optional attachments, off by default.** The tester ticks each one and sees it before sending:
@@ -71,7 +71,7 @@ Always included, and shown in a "What will be sent" section of the form before s
 ### Privacy
 
 - Nothing is sent without the tester pressing **Send**, and everything sent is shown first.
-- Never included unless the tester attaches it on purpose: page addresses, page content, profile names, window or tab titles, bookmarks, history, passwords, form contents, cookies, tokens, VPN connection names or servers.
+- Never included unless the tester attaches it on purpose: page addresses, page content, profile names, window or tab titles, bookmarks, history, passwords, form contents, cookies, tokens, proxy hosts or SSH hosts.
 - The log is cleaned before it is shown: values that look like tokens (JWTs, `Bearer …`, API keys), cookies, email addresses other than the tester's own, and URL query strings are replaced by `<removed>`. This uses the same list of secret-looking names as the API export in 006.
 - The relay keeps no copy of reports after creating the issue, and logs only what it needs for rate limiting.
 

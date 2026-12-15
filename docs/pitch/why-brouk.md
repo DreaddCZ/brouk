@@ -122,14 +122,14 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 
 ---
 
-## Coming later: a VPN for one profile
+## Coming later: a proxy for one profile
 
-- Connect a profile to a client's **FortiClient, Cisco or OpenVPN** network — only that profile
-- Your Mac, other apps and other profiles stay on the normal network
-- No admin password, no vendor client app, single sign-on in a Brouk window
-- If the VPN drops, the profile **stops** instead of leaking to the internet
+- Send one profile through a **proxy or SSH tunnel** — for example a client's VPN running in a local container
+- Your computer, other apps and other profiles stay on the normal network
+- Set in Brouk, as in Firefox: not taken from the system, not overridden by Chrome policies
+- If the proxy is down, the profile **stops** instead of leaking to the internet
 
-*Being investigated — depends on what our company computers allow.*
+*Planned.*
 
 ---
 
@@ -178,7 +178,7 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 | Open source (Apache 2.0), with a page of third-party licences | ✅ in use |
 | Windows app (the everyday browser and the work features: passwords with Windows Hello, Bitwarden, autofill, ad blocking, developer tools, link routing with the picker, default browser, per-user installer and automatic updates; stable 0.5.0 out, not code-signed; screen readers next) | 🔧 being built |
 | Microsoft Store (Windows, signed by the Store, updated by the Store; data imported from the direct download) | ✅ in use |
-| VPN per profile | 🔍 being investigated |
+| Proxy or SSH tunnel per profile | 📋 planned |
 
 <!-- Update this slide before each presentation. -->
 
