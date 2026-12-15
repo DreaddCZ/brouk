@@ -26,6 +26,11 @@ struct SettingDef {
     kProfileId,    // A profile id (the settings page offers the profiles).
     kShortcut,     // Keyboard shortcuts, e.g. "cmd+shift+t, ctrl+tab" (003).
     kUrlPatterns,  // URL patterns of 006, separated by commas.
+    kProxyServer,  // Empty or host:port (017).
+    kProxyBypass,  // "No proxy for" entries (017).
+    kPacUrl,       // Empty or a PAC file's http(s):// or file:/// URL (017).
+    kSshHost,      // Empty or an SSH destination (017).
+    kSshOptions,   // Extra ssh options from an allowed list (017).
   };
 
   // Dotted path; "profile.color" is `color:` under `profile:` in the file.

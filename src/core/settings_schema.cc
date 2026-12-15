@@ -130,13 +130,20 @@ constexpr std::array<std::string_view, 3> kUpdateModeLabels = {
     "Download and install automatically", "Ask before downloading",
     "Do not check automatically"};
 
+constexpr std::array<std::string_view, 5> kProxyModes = {
+    "system", "direct", "auto_detect", "manual", "pac"};
+constexpr std::array<std::string_view, 5> kProxyModeLabels = {
+    "Use system proxy settings", "No proxy",
+    "Auto-detect proxy settings for this network", "Manual proxy configuration",
+    "Automatic proxy configuration URL"};
+
 constexpr std::array<std::string_view, 5> kTaskRefresh = {"0.5s", "1s", "2s",
                                                           "5s", "10s"};
 constexpr std::array<std::string_view, 5> kTaskRefreshLabels = {
     "Every half second", "Every second", "Every 2 seconds", "Every 5 seconds",
     "Every 10 seconds"};
 
-constexpr std::array<SettingDef, 63> kSettings = {{
+constexpr std::array<SettingDef, 72> kSettings = {{
     // Global.
     {.key = "appearance.theme",
      .scope = SettingScope::kGlobal,
@@ -698,6 +705,90 @@ constexpr std::array<SettingDef, 63> kSettings = {{
      .default_value = "true",
      .section = "Passwords",
      .label = "Offer to save passwords"},
+    // Proxy per profile (017).
+    {.key = "network.proxy.mode",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kChoice,
+     .default_value = "system",
+     .choices = kProxyModes,
+     .choice_labels = kProxyModeLabels,
+     .section = "Network",
+     .label = "Proxy",
+     .description = "How this profile connects to the internet. Only the "
+                    "system choice uses the computer's proxy settings."},
+    {.key = "network.proxy.http",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kProxyServer,
+     .max_length = 300,
+     .section = "Network",
+     .label = "HTTP proxy",
+     .description = "Host and port, e.g. proxy.example.com:3128."},
+    {.key = "network.proxy.http_tls",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kBool,
+     .default_value = "false",
+     .section = "Network",
+     .label = "Connect to the HTTP proxy over TLS",
+     .description = "For proxies that take HTTPS connections (an HTTPS "
+                    "proxy)."},
+    {.key = "network.proxy.use_http_for_https",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kBool,
+     .default_value = "true",
+     .section = "Network",
+     .label = "Also use this proxy for HTTPS"},
+    {.key = "network.proxy.https",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kProxyServer,
+     .max_length = 300,
+     .section = "Network",
+     .label = "HTTPS proxy",
+     .description = "Host and port, for https:// sites."},
+    {.key = "network.proxy.socks",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kProxyServer,
+     .max_length = 300,
+     .section = "Network",
+     .label = "SOCKS v5 host",
+     .description = "Host and port, e.g. 127.0.0.1:1080. Used for sites "
+                    "without a proxy above. Host names are looked up on the "
+                    "proxy side."},
+    {.key = "network.proxy.pac_url",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kPacUrl,
+     .max_length = 2048,
+     .section = "Network",
+     .label = "Automatic proxy configuration URL",
+     .description = "A PAC file, e.g. https://example.com/proxy.pac or "
+                    "file:///Users/me/proxy.pac. If it cannot be loaded, "
+                    "pages do not load."},
+    {.key = "network.proxy.bypass",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kProxyBypass,
+     .max_length = 4096,
+     .section = "Network",
+     .label = "No proxy for",
+     .description = "Comma-separated, e.g. intranet.example.com, "
+                    ".example.org, 10.0.0.0/8. localhost is never "
+                    "proxied."},
+    {.key = "network.webrtc_proxy_only",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kBool,
+     .default_value = "true",
+     .section = "Network",
+     .label = "WebRTC only through the proxy",
+     .description = "Keeps your local address hidden from pages. Turn off "
+                    "if video calls in this profile need it."},
     {.key = "history.keep_list",
      .scope = SettingScope::kProfile,
      .type = SettingDef::Type::kString,

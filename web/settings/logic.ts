@@ -64,13 +64,46 @@ export function topics(global: readonly SettingItem[], profile: readonly Setting
 }
 
 /**
+ * The proxy modes (017) each network setting matters for; settings of other
+ * modes are hidden, as Firefox greys them out.
+ */
+const kProxyModesOfSetting: Readonly<Record<string, readonly string[]>> = {
+  'network.proxy.http': ['manual'],
+  'network.proxy.http_tls': ['manual'],
+  'network.proxy.use_http_for_https': ['manual'],
+  'network.proxy.https': ['manual'],
+  'network.proxy.socks': ['manual'],
+  'network.proxy.pac_url': ['pac'],
+  'network.proxy.bypass': ['manual', 'ssh'],
+  'network.proxy.ssh_host': ['ssh'],
+  'network.proxy.ssh_port': ['ssh'],
+  'network.proxy.ssh_options': ['ssh'],
+  'network.proxy.ssh_stop': ['ssh'],
+  'network.proxy.ssh_idle_minutes': ['ssh'],
+  'network.webrtc_proxy_only': ['manual', 'pac', 'ssh'],
+};
+
+/**
  * Whether an item is shown: the custom search address only matters when
- * "Custom" is the search engine.
+ * "Custom" is the search engine, and proxy settings only for their proxy
+ * mode.
  */
 export function isShown(item: SettingItem, all: readonly SettingItem[]): boolean {
   if (item.key === 'search.custom_template') {
     const engine = all.find((i) => i.key === 'search.engine');
     return engine?.value === 'custom' || item.value !== '';
+  }
+  const modes = kProxyModesOfSetting[item.key];
+  if (modes !== undefined) {
+    const mode = all.find((i) => i.key === 'network.proxy.mode')?.value;
+    if (typeof mode !== 'string' || !modes.includes(mode)) return false;
+    if (item.key === 'network.proxy.https') {
+      // Hidden while the HTTP proxy is used for HTTPS too.
+      return all.find((i) => i.key === 'network.proxy.use_http_for_https')?.value === false;
+    }
+    if (item.key === 'network.proxy.ssh_idle_minutes') {
+      return all.find((i) => i.key === 'network.proxy.ssh_stop')?.value === 'idle';
+    }
   }
   return true;
 }
