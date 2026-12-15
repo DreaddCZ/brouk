@@ -52,6 +52,7 @@
 #include "cef/password_manager.h"
 #include "cef/passwords_page_handler.h"
 #include "cef/profile_manager_handler.h"
+#include "cef/profile_network.h"
 #include "cef/settings_handler.h"
 #include "cef/static_page_handler.h"
 #include "cef/task_manager_handler.h"
@@ -67,6 +68,7 @@
 #include "core/password_profile.h"
 #include "core/profile_export.h"
 #include "core/profile_registry.h"
+#include "core/proxy_settings.h"
 #include "core/request_rules.h"
 #include "core/search_engines.h"
 #include "core/secure_dns.h"
@@ -1471,10 +1473,16 @@ class AppSettingsPage : public SettingsPageDelegate {
   CefRequestContextSettings settings;
   CefString(&settings.cache_path) =
       brouk::mac::ProfileWebDataDirectory(@(id.c_str())).UTF8String;
-  CefRefPtr<CefRequestContext> context =
-      CefRequestContext::CreateContext(settings, nullptr);
+  // Preferences can be set once the context is initialized (017).
+  __weak BRAppDelegate* weakSelf = self;
+  CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(
+      settings, brouk::MakeProfileContextHandler(
+                    [weakSelf, id](CefRefPtr<CefRequestContext> initialized) {
+                      BRAppDelegate* strongSelf = weakSelf;
+                      [strongSelf applySpellcheckTo:initialized];
+                      [strongSelf applyNetworkTo:initialized profile:id];
+                    }));
   _requestContexts[profile] = context;
-  [self applySpellcheckTo:context];
   return context;
 }
 
@@ -2141,6 +2149,7 @@ class AppSettingsPage : public SettingsPageDelegate {
           : nil;
   for (const auto& [id, context] : _requestContexts) {
     [self applySpellcheckTo:context];
+    [self applyNetworkTo:context profile:id];
   }
   BOOL jsonViewer = [self jsonViewerEnabled];
   for (BRBrowserWindowController* controller in _windows) {
@@ -2208,6 +2217,29 @@ class AppSettingsPage : public SettingsPageDelegate {
   if (!prefs->SetPreference("dns_over_https.mode", mode, error)) {
     brouk::LogWarning() << "Secure DNS not applied: " << error.ToString();
   }
+}
+
+- (std::string)proxyRouteForProfile:(const brouk::ProfileId&)profile
+                                url:(const std::string&)url {
+  std::optional<brouk::Settings> settings = _profiles->ProfileSettings(profile);
+  if (!settings) {
+    return {};
+  }
+  return brouk::DescribeProxyRoute(brouk::ReadProfileProxySettings(*settings),
+                                   url);
+}
+
+// UI thread. The profile's proxy and WebRTC policy (017).
+- (void)applyNetworkTo:(const CefRefPtr<CefRequestContext>&)context
+               profile:(const brouk::ProfileId&)profile {
+  CEF_REQUIRE_UI_THREAD();
+  std::optional<brouk::Settings> settings = _profiles->ProfileSettings(profile);
+  brouk::ApplyProfileNetwork(
+      context,
+      brouk::ReadProfileProxySettings(
+          settings ? *settings
+                   : brouk::Settings(brouk::SettingScope::kProfile)),
+      std::nullopt);
 }
 
 // UI thread. Chromium's own preference (spellcheck::prefs::kSpellCheckEnable).
@@ -3160,6 +3192,9 @@ static void FolderSize(NSString* path, void (^done)(std::int64_t bytes)) {
 - (void)profilesChangedInApp {
   for (BRBrowserWindowController* controller in _windows) {
     [controller profilesDidChange];
+  }
+  for (const auto& [id, context] : _requestContexts) {
+    [self applyNetworkTo:context profile:id];
   }
   [self configureAdblock];
 }

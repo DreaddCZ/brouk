@@ -134,6 +134,8 @@ class App final : public BrowserWindowOwner,
       const ProfileId& profile) override;
   ProfileId DefaultProfile() override;
   TabStrip::GroupLook ProfileLook(const ProfileId& profile) override;
+  std::string ProxyRoute(const ProfileId& profile,
+                         const std::string& url) override;
   TabClientDelegate::SearchEngine SearchEngine() override;
   CefRefPtr<CefRequestContext> InternalContext() override;
   std::unique_ptr<CefMessageRouterBrowserSide::Handler> InternalPageHandler(
@@ -310,6 +312,8 @@ class App final : public BrowserWindowOwner,
   // Ad blocking (007): the lists and category sets in use, and each
   // profile's policy, from the settings.
   void ConfigureAdblock();
+  void ApplyNetwork(const ProfileId& profile,
+                    const CefRefPtr<CefRequestContext>& context);
   void UpdateAdblockPolicies();
   // Profile export (005) with `passwords` (the encrypted section, or none):
   // asks where to save and writes the file.

@@ -2647,8 +2647,11 @@ void BrowserWindow::ShowSiteInfo() {
   }
   RECT anchor = {};
   GetWindowRect(site_, &anchor);
-  site_info_popup_.Show(window_, anchor, browser, theme_, text_font_,
-                        icon_font_);
+  site_info_popup_.Show(
+      window_, anchor, browser,
+      owner_.ProxyRoute(tab->profile(),
+                        browser->GetMainFrame()->GetURL().ToString()),
+      theme_, text_font_, icon_font_);
 }
 
 void BrowserWindow::SiteInfoReload() {

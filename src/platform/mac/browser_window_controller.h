@@ -63,6 +63,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)manageProfiles:(nullable id)sender;
 // Name and colour; a placeholder for a profile that no longer exists.
 - (brouk::ProfileInfo)profileInfo:(const brouk::ProfileId&)profile;
+// What the site info says about the proxy `url` goes through in the
+// profile (017); empty without a proxy of the profile's own.
+- (std::string)proxyRouteForProfile:(const brouk::ProfileId&)profile
+                                url:(const std::string&)url;
 - (void)browserWindowDidCreateBrowser;
 - (void)browserWindowDidCloseBrowser;
 - (void)browserWindowWillClose:(BRBrowserWindowController*)controller;

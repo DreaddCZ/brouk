@@ -34,11 +34,13 @@ class SiteInfoPopup {
   SiteInfoPopup& operator=(const SiteInfoPopup&) = delete;
 
   // Shows the popup for `browser`'s page under `anchor` (screen pixels,
-  // the icon), its left edge at the icon's. The fonts are the window's,
-  // which outlives the popup.
+  // the icon), its left edge at the icon's. `proxy_route` says which proxy
+  // of the profile the page goes through (017), or is empty. The fonts are
+  // the window's, which outlives the popup.
   void Show(HWND owner,
             const RECT& anchor,
             CefRefPtr<CefBrowser> browser,
+            const std::string& proxy_route,
             const Theme& theme,
             HFONT font,
             HFONT icon_font);
@@ -78,6 +80,7 @@ class SiteInfoPopup {
   HWND window_ = nullptr;
   CefRefPtr<CefBrowser> browser_;
   SiteInfo info_;
+  std::string proxy_route_;
   std::vector<SitePermission> permissions_;
   HWND glyph_ = nullptr;  // The connection's icon.
   std::vector<HWND> permission_boxes_;

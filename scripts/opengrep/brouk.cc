@@ -19,6 +19,19 @@ void Cases(char* buffer, const char* text, int* p, Widget* w) {
   // ok: cpp-process-spawn
   CreateProcessThing(x);
 
+  // ruleid: cpp-no-policy-or-global-proxy
+  CefString(&settings.chrome_policy_id) = "SOFTWARE\\Policies\\Brouk";
+  // ruleid: cpp-no-policy-or-global-proxy
+  command_line->AppendSwitchWithValue("proxy-server", "socks5://h:1");
+  // ruleid: cpp-no-policy-or-global-proxy
+  command_line->AppendSwitch("no-proxy-server");
+  // ruleid: cpp-no-policy-or-global-proxy
+  command_line->AppendSwitchWithValue("proxy-pac-url", url);
+  // ruleid: cpp-no-policy-or-global-proxy
+  command_line->AppendSwitch("enable-chrome-browser-cloud-management");
+  // ok: cpp-no-policy-or-global-proxy
+  context->SetPreference("proxy", value, error);
+
   // ruleid: cpp-unsafe-c-function
   strcpy(buffer, text);
   // ruleid: cpp-unsafe-c-function

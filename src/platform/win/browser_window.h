@@ -70,6 +70,10 @@ class BrowserWindowOwner {
   virtual ProfileId DefaultProfile() = 0;
   // A profile's name and colour for its group in the tab strip.
   virtual TabStrip::GroupLook ProfileLook(const ProfileId& profile) = 0;
+  // What the site info says about the proxy `url` goes through in the
+  // profile (017); empty without a proxy of the profile's own.
+  virtual std::string ProxyRoute(const ProfileId& profile,
+                                 const std::string& url) = 0;
   virtual TabClientDelegate::SearchEngine SearchEngine() = 0;
   // Opens a new browser window with a tab for `url` (empty: a new, empty
   // tab) in `profile` (empty: the default profile).

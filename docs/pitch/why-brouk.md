@@ -129,7 +129,7 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 - Set in Brouk, as in Firefox: not taken from the system, not overridden by Chrome policies
 - If the proxy is down, the profile **stops** instead of leaking to the internet
 
-*Planned.*
+*Being built — proxies per profile work, the SSH tunnel comes next.*
 
 ---
 
@@ -178,7 +178,7 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 | Open source (Apache 2.0), with a page of third-party licences | ✅ in use |
 | Windows app (the everyday browser and the work features: passwords with Windows Hello, Bitwarden, autofill, ad blocking, developer tools, link routing with the picker, default browser, per-user installer and automatic updates; stable 0.5.0 out, not code-signed; screen readers next) | 🔧 being built |
 | Microsoft Store (Windows, signed by the Store, updated by the Store; data imported from the direct download) | ✅ in use |
-| Proxy or SSH tunnel per profile | 📋 planned |
+| Proxy per profile (manual, PAC); SSH tunnel next | 🔧 being built |
 
 <!-- Update this slide before each presentation. -->
 

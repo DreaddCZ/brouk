@@ -2840,8 +2840,14 @@ NSButton* ToolbarButton(NSString* symbol,
 - (IBAction)showSiteInfo:(id)sender {
   BRTab* tab = [self activeTab];
   __weak BRTab* weakTab = tab;
-  [BRSiteInfoPopover showForBrowser:[tab browser]
+  CefRefPtr<CefBrowser> browser = [tab browser];
+  std::string url =
+      browser ? browser->GetMainFrame()->GetURL().ToString() : std::string();
+  [BRSiteInfoPopover showForBrowser:browser
                          relativeTo:_siteInfoButton
+                         proxyRoute:@([_owner proxyRouteForProfile:tab.profileId
+                                                               url:url]
+                                          .c_str())
                              reload:^{
                                [weakTab reload];
                              }];
