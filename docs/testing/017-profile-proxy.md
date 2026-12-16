@@ -50,3 +50,16 @@ Set up an SSH host you can reach (e.g. a test server, or `sshd` in a local conta
 27. Close the profile's last tab. Expected: after about 3 seconds no `ssh` of Brouk runs (Activity Monitor / Task Manager). Open a tab again: it connects again. With "After some minutes without tabs" set to 1: ssh ends a minute after the last tab closed. With "When Brouk quits": it stays until quit. (AC 9)
 28. With a tunnel connected, quit Brouk. Expected: no `ssh` left. Start again, connect, then force quit Brouk (Activity Monitor → Force Quit; Task Manager → End task). Expected: no `ssh` left either. (AC 12)
 29. With a link routing rule sending `*.internal.example` to the Tunnel profile, click such a link in another app while no Tunnel tab is open. Expected: the tunnel connects and the page loads.
+
+## Part 3: Brouk's error page and proxy sign-in
+
+Use the Proxy and Tunnel profiles from parts 1 and 2, and an HTTP proxy that asks for a user name and password (e.g. a container with a proxy set up for basic authentication).
+
+30. Stop the proxy of the Proxy profile and open a site in it. Expected: instead of Chromium's error, the tab shows "Proxy 127.0.0.1:<port> is not reachable" (or "SOCKS proxy …"), says nothing was sent directly, and has **Try Again**. It stays when Chromium retries by itself. Start the proxy and press **Try Again**: the page loads and the page goes away. (AC 13)
+31. Open a site whose host is in "No proxy for" while the proxy is stopped, or a site in a profile with a PAC file that cannot be loaded. Expected: Chromium's usual error page, not Brouk's.
+32. With the Tunnel profile's port set to one that refuses connections, open a page. Expected: "SSH tunnel <host> is not connected", first saying it is connecting, then (after about 7 seconds) why ssh failed, with **Try Again**, **Connect** and **Show Log**. **Show Log** shows ssh's output. Fix the port: the tunnel connects and the page loads by itself. Disconnect the tunnel from the group label and reload: the page says it is disconnected; **Connect** connects it and the page loads. (AC 13)
+33. Point a profile at the HTTP proxy that asks for a password; open a site. Expected: the sign-in dialog names the proxy and has **Remember in Keychain** (macOS) / **Remember in Credential Manager** (Windows), unticked. Sign in with Remember ticked: the page loads. (AC 15)
+34. Quit and start Brouk, open a site in that profile. Expected: the dialog opens with the user name and password filled in and Remember ticked. macOS: Keychain Access shows a "proxy-login-…" item of Brouk; Windows: Credential Manager → Windows Credentials shows it. No file in the data folder contains the password. (AC 15)
+35. In the dialog, untick Remember and sign in. Quit and start again: the dialog is empty, and the item is gone from Keychain Access / Credential Manager. (AC 15)
+36. Save a proxy sign-in again, then delete the profile in the profile manager. Expected: its proxy items are gone from Keychain Access / Credential Manager.
+37. Wrong password: sign in with a wrong password. Expected: the dialog comes back (the proxy refused it); the right one then works.

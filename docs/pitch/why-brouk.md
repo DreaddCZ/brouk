@@ -127,9 +127,10 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 - Send one profile through a **proxy or SSH tunnel** — for example a client's VPN running in a local container
 - Your computer, other apps and other profiles stay on the normal network
 - Set in Brouk, as in Firefox: not taken from the system, not overridden by Chrome policies
-- If the proxy is down, the profile **stops** instead of leaking to the internet
+- If the proxy is down, the profile **stops** instead of leaking to the internet, and the tab says which proxy is not reachable
+- A proxy's password can be remembered in the Keychain or Credential Manager
 
-*Being built — proxies and SSH tunnels per profile work; Brouk's own "not connected" page comes next.*
+*Being built — everything above works and is being tested on macOS and Windows.*
 
 ---
 
