@@ -19,6 +19,7 @@ include(GoogleTest)
 
 add_executable(brouk_core_tests
   core/adblock_engine_test.cc
+  core/askpass_test.cc
   core/adblock_lists_test.cc
   core/adblock_policy_test.cc
   core/adblock_store_test.cc
@@ -58,6 +59,7 @@ add_executable(brouk_core_tests
   core/link_router_test.cc
   core/link_routing_rules_test.cc
   core/link_unwrap_test.cc
+  core/local_net_test.cc
   core/log_test.cc
   core/page_events_test.cc
   core/password_checkup_test.cc
@@ -87,6 +89,7 @@ add_executable(brouk_core_tests
   core/settings_test.cc
   core/shortcuts_test.cc
   core/site_permission_names_test.cc
+  core/ssh_tunnel_test.cc
   core/tab_environment_test.cc
   core/tab_strip_layout_test.cc
   core/tab_strip_model_test.cc
