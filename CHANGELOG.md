@@ -2,6 +2,23 @@
 
 What changed in each release of Brouk. Written by `scripts/release` (spec 019).
 
+## 0.8.0 (beta) – 2026-12-16
+
+### New
+
+- Each profile can have its own proxy: system settings, no proxy, auto-detect, manual (HTTP, HTTPS or SOCKS v5) or a PAC file. When you set a proxy, Brouk never falls back to a direct connection.
+- A profile can connect through an SSH tunnel, which Brouk starts, reconnects and stops for you. A dot on the profile's group label shows the tunnel's state, and its menu lets you connect, disconnect and see the log. Questions from SSH, such as a password, open in the profile's window and your answers are never stored.
+- If a proxy or SSH tunnel cannot be reached, a new error page tells you which one and confirms that nothing was sent directly. You can try again, connect or open the log from there.
+- Brouk can remember proxy sign-ins in your system's secure password storage.
+- The site info now shows which proxy a page uses.
+
+### Fixed
+
+- PDF files open again instead of showing an empty page.
+- Bitwarden: if you are no longer signed in, the unlock dialog now shows the steps to sign in again.
+- Bitwarden: the unlock drop-down no longer appears after you leave the field or page, or stays on screen after its tab is closed, moved or hidden.
+- Bitwarden: if the Bitwarden command-line tool crashes, you now see the actual error instead of just a version number.
+
 ## 0.7.2 – 2026-12-07
 
 ### Changed
