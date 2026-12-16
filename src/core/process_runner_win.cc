@@ -20,6 +20,7 @@
 #include <cwchar>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -258,7 +259,157 @@ bool IsBatchFile(const std::filesystem::path& program) {
   return SameName(extension, L".bat") || SameName(extension, L".cmd");
 }
 
+// Output kept of a background program: enough for its log.
+constexpr std::size_t kMaxBackgroundOutput = 64 * 1024;
+
+// A background program in a job that ends with its handle: Stop(), the
+// destructor, or Brouk ending (also by a crash) end the program and
+// everything it started.
+class WinBackgroundProcess : public BackgroundProcess {
+ public:
+  WinBackgroundProcess(Handle job, Handle process, Handle input, Handle output)
+      : job_(std::move(job)),
+        process_(std::move(process)),
+        input_(std::move(input)),
+        output_handle_(std::move(output)) {
+    reader_ = std::thread([this] { ReadOutput(); });
+  }
+  ~WinBackgroundProcess() override { Stop(); }
+  WinBackgroundProcess(const WinBackgroundProcess&) = delete;
+  WinBackgroundProcess& operator=(const WinBackgroundProcess&) = delete;
+
+  std::optional<int> ExitCode() override {
+    if (WaitForSingleObject(process_.get(), 0) != WAIT_OBJECT_0) {
+      return std::nullopt;
+    }
+    DWORD exit_code = 0;
+    GetExitCodeProcess(process_.get(), &exit_code);
+    // A crash or TerminateJobObject: an NTSTATUS error code, or our 1.
+    bool crashed = (exit_code & 0xC0000000U) == 0xC0000000U;
+    return crashed ? -1 : static_cast<int>(exit_code);
+  }
+
+  std::string TakeOutput() override {
+    std::scoped_lock lock(mutex_);
+    return std::exchange(output_, std::string());
+  }
+
+  void Stop() override {
+    {
+      std::scoped_lock lock(mutex_);
+      if (!stopped_) {
+        stopped_ = true;
+        TerminateJobObject(job_.get(), 1);
+        WaitForSingleObject(process_.get(), 5000);
+        input_.Close();
+      }
+    }
+    if (reader_.joinable()) {
+      reader_.join();
+    }
+  }
+
+ private:
+  // Reader thread: until every process holding the pipe has ended.
+  void ReadOutput() {
+    std::string buffer(4096, '\0');
+    DWORD n = 0;
+    while (ReadFile(output_handle_.get(), buffer.data(),
+                    static_cast<DWORD>(buffer.size()), &n, nullptr) &&
+           n > 0) {
+      std::scoped_lock lock(mutex_);
+      output_.append(buffer.data(), n);
+      if (output_.size() > kMaxBackgroundOutput) {
+        output_.erase(0, output_.size() - kMaxBackgroundOutput);
+      }
+    }
+  }
+
+  std::mutex mutex_;
+  Handle job_;
+  Handle process_;
+  Handle input_;                // Guarded by mutex_.
+  const Handle output_handle_;  // Read only by reader_.
+  std::string output_;          // Guarded by mutex_.
+  bool stopped_ = false;        // Guarded by mutex_.
+  std::thread reader_;
+};
+
 }  // namespace
+
+Result<std::unique_ptr<BackgroundProcess>> StartBackgroundProcess(
+    const ProcessRequest& request) {
+  std::string program_name = Narrow(request.program.native());
+  if (IsBatchFile(request.program)) {
+    return Error{"Could not run " + program_name +
+                 ": batch files are not supported, use the .exe"};
+  }
+  std::optional<Pipe> in = MakePipe(/*child_reads=*/true);
+  std::optional<Pipe> out = MakePipe(/*child_reads=*/false);
+  if (!in || !out) {
+    return Error{"Could not create pipes: " + ErrorText(GetLastError())};
+  }
+  Handle job(CreateJobObjectW(nullptr, nullptr));
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (!job.valid() ||
+      !SetInformationJobObject(job.get(), JobObjectExtendedLimitInformation,
+                               &limits, sizeof(limits))) {
+    return Error{"Could not create a job: " + ErrorText(GetLastError())};
+  }
+  // Standard output and error share one pipe.
+  std::array<HANDLE, 2> inherited = {in->read.get(), out->write.get()};
+  AttributeList attributes;
+  if (!attributes.initialized() ||
+      !UpdateProcThreadAttribute(
+          attributes.get(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+          inherited.data(), sizeof(inherited), nullptr, nullptr)) {
+    return Error{"Could not limit inherited handles: " +
+                 ErrorText(GetLastError())};
+  }
+  STARTUPINFOEXW startup{};
+  startup.StartupInfo.cb = sizeof(startup);
+  startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  startup.StartupInfo.hStdInput = in->read.get();
+  startup.StartupInfo.hStdOutput = out->write.get();
+  startup.StartupInfo.hStdError = out->write.get();
+  startup.lpAttributeList = attributes.get();
+
+  std::wstring program =
+      std::filesystem::path(request.program).make_preferred().wstring();
+  std::wstring command_line;
+  AppendArgument(command_line, program);
+  for (const std::string& argument : request.arguments) {
+    AppendArgument(command_line, Widen(argument));
+  }
+  std::wstring environment = ChildEnvironment(request);
+  PROCESS_INFORMATION info{};
+  BOOL created = CreateProcessW(
+      program.c_str(), command_line.data(), nullptr, nullptr, TRUE,
+      CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT |
+          CREATE_NO_WINDOW | CREATE_SUSPENDED,
+      environment.data(), nullptr, &startup.StartupInfo, &info);
+  DWORD create_error = GetLastError();
+  WipeWide(environment);
+  if (!created) {
+    return Error{"Could not run " + program_name + ": " +
+                 ErrorText(create_error)};
+  }
+  Handle process(info.hProcess);
+  Handle thread(info.hThread);
+  if (!AssignProcessToJobObject(job.get(), process.get())) {
+    DWORD error = GetLastError();
+    TerminateProcess(process.get(), 1);
+    return Error{"Could not run " + program_name + ": " + ErrorText(error)};
+  }
+  ResumeThread(thread.get());
+  in->read.Close();
+  out->write.Close();
+  return std::unique_ptr<BackgroundProcess>(
+      std::make_unique<WinBackgroundProcess>(std::move(job), std::move(process),
+                                             std::move(in->write),
+                                             std::move(out->read)));
+}
 
 Result<ProcessOutput> RunProcess(const ProcessRequest& request) {
   std::string program_name = Narrow(request.program.native());

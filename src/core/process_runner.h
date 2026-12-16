@@ -3,6 +3,8 @@
 
 #include <chrono>
 #include <filesystem>
+#include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +40,31 @@ struct ProcessOutput {
 // Blocks, so never call it on the UI thread. Fails only if the program could
 // not be started. The output may hold secrets: the caller wipes it.
 Result<ProcessOutput> RunProcess(const ProcessRequest& request);
+
+// A program that keeps running beside Brouk, such as `ssh -D` for an SSH
+// tunnel (017). It never outlives Brouk: Stop() and the destructor end it
+// and everything it started, and so does Brouk crashing (on macOS and Linux
+// a small shell watchdog ends the program when Brouk's pipe to it closes;
+// on Windows a job object that ends with Brouk's handle to it).
+// Thread-safe.
+class BackgroundProcess {
+ public:
+  virtual ~BackgroundProcess() = default;
+
+  // nullopt while it runs; then its exit code (-1 if killed or crashed).
+  virtual std::optional<int> ExitCode() = 0;
+  // What it wrote to standard output and error since the last call (at most
+  // the last 64 KiB).
+  virtual std::string TakeOutput() = 0;
+  // Ends it and everything it started; waits until they are gone (at most a
+  // few seconds).
+  virtual void Stop() = 0;
+};
+
+// Starts the program of `request` (`input` and `timeout` are not used); its
+// standard input is a pipe nothing is written to.
+Result<std::unique_ptr<BackgroundProcess>> StartBackgroundProcess(
+    const ProcessRequest& request);
 
 }  // namespace brouk
 

@@ -13,8 +13,16 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstring>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
 
 #include "core/crypto.h"
 
@@ -166,6 +174,120 @@ int ExitCodeOf(int status) {
   return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+// Output kept of a background program: enough for its log.
+constexpr std::size_t kMaxBackgroundOutput = std::size_t{64} * 1024;
+
+// Runs the program ("$@") and ends it when Brouk's pipe on standard input
+// (fd 3 here) closes, which also happens when Brouk crashes. The program
+// itself gets neither the pipe nor a terminal on standard input. Signals
+// sent to the process group (Stop()) end them all.
+constexpr std::string_view kWatchdogScript =
+    "exec 3<&0 0</dev/null\n"
+    "\"$@\" 3<&- &\n"
+    "child=$!\n"
+    "(while read -r _ <&3; do :; done; kill \"$child\" 2>/dev/null) &\n"
+    "watcher=$!\n"
+    "trap 'kill \"$child\" 2>/dev/null' TERM HUP INT\n"
+    "wait \"$child\"\n"
+    "code=$?\n"
+    "kill \"$watcher\" 2>/dev/null\n"
+    "exit \"$code\"\n";
+
+class PosixBackgroundProcess final : public BackgroundProcess {
+ public:
+  PosixBackgroundProcess(pid_t pid, Fd input, Fd output)
+      : pid_(pid), input_(std::move(input)), output_fd_(std::move(output)) {
+    reader_ = std::thread([this] { ReadOutput(); });
+  }
+  ~PosixBackgroundProcess() override { Stop(); }
+  PosixBackgroundProcess(const PosixBackgroundProcess&) = delete;
+  PosixBackgroundProcess& operator=(const PosixBackgroundProcess&) = delete;
+
+  std::optional<int> ExitCode() override {
+    std::scoped_lock lock(mutex_);
+    Reap(/*block=*/false);
+    return exit_code_;
+  }
+
+  std::string TakeOutput() override {
+    std::scoped_lock lock(mutex_);
+    return std::exchange(output_, std::string());
+  }
+
+  void Stop() override {
+    {
+      std::scoped_lock lock(mutex_);
+      Reap(/*block=*/false);
+      if (!exit_code_) {
+        // The watchdog started its own process group.
+        kill(-pid_, SIGTERM);
+        auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!exit_code_ && std::chrono::steady_clock::now() < deadline) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(20));
+          Reap(/*block=*/false);
+        }
+        if (!exit_code_) {
+          kill(-pid_, SIGKILL);
+          Reap(/*block=*/true);
+        }
+      }
+      // Anything the program started and left behind in its group.
+      kill(-pid_, SIGKILL);
+      input_.Close();
+    }
+    if (reader_.joinable()) {
+      reader_.join();
+    }
+  }
+
+ private:
+  // Guarded by mutex_.
+  void Reap(bool block) {
+    if (exit_code_) {
+      return;
+    }
+    int status = 0;
+    pid_t done = 0;
+    do {
+      done = waitpid(pid_, &status, block ? 0 : WNOHANG);
+    } while (done < 0 && errno == EINTR);
+    if (done == pid_) {
+      exit_code_ = ExitCodeOf(status);
+    } else if (done < 0) {
+      exit_code_ = -1;  // Already reaped, or not our child.
+    }
+  }
+
+  // Reader thread: until every writer (the program and the watchdog) is
+  // gone.
+  void ReadOutput() {
+    std::array<char, 4096> buffer{};
+    while (true) {
+      ssize_t n = read(output_fd_.get(), buffer.data(), buffer.size());
+      if (n < 0 && errno == EINTR) {
+        continue;
+      }
+      if (n <= 0) {
+        break;
+      }
+      std::scoped_lock lock(mutex_);
+      output_.append(buffer.data(), static_cast<std::size_t>(n));
+      if (output_.size() > kMaxBackgroundOutput) {
+        output_.erase(0, output_.size() - kMaxBackgroundOutput);
+      }
+    }
+  }
+
+  const pid_t pid_;
+  std::mutex mutex_;
+  Fd input_;                      // Guarded by mutex_.
+  const Fd output_fd_;            // Read only by reader_.
+  std::string output_;            // Guarded by mutex_.
+  std::optional<int> exit_code_;  // Guarded by mutex_.
+  std::thread reader_;
+};
+
 }  // namespace
 
 Result<ProcessOutput> RunProcess(const ProcessRequest& request) {
@@ -285,6 +407,62 @@ Result<ProcessOutput> RunProcess(const ProcessRequest& request) {
   }
   output.exit_code = output.timed_out ? -1 : ExitCodeOf(status);
   return output;
+}
+
+Result<std::unique_ptr<BackgroundProcess>> StartBackgroundProcess(
+    const ProcessRequest& request) {
+  std::optional<Pipe> in = MakePipe();
+  std::optional<Pipe> out = MakePipe();
+  if (!in || !out) {
+    return Error{std::string("Could not create pipes: ") +
+                 std::strerror(errno)};
+  }
+  SpawnSetup setup;
+  posix_spawn_file_actions_adddup2(setup.actions(), in->read.get(), 0);
+  posix_spawn_file_actions_adddup2(setup.actions(), out->write.get(), 1);
+  posix_spawn_file_actions_adddup2(setup.actions(), out->write.get(), 2);
+  short flags = POSIX_SPAWN_SETPGROUP;
+#ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
+  flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+  posix_spawnattr_setflags(setup.attributes(), flags);
+  posix_spawnattr_setpgroup(setup.attributes(), 0);
+
+  const std::string shell = "/bin/sh";
+  std::vector<std::string> arguments = {
+      shell, "-c", std::string(kWatchdogScript), "brouk-watchdog",
+      request.program.string()};
+  arguments.insert(arguments.end(), request.arguments.begin(),
+                   request.arguments.end());
+  std::vector<char*> argv;
+  argv.reserve(arguments.size() + 1);
+  for (std::string& argument : arguments) {
+    argv.push_back(argument.data());
+  }
+  argv.push_back(nullptr);
+  std::vector<std::string> variables = ChildEnvironment(request);
+  std::vector<char*> envp;
+  envp.reserve(variables.size() + 1);
+  for (std::string& variable : variables) {
+    envp.push_back(variable.data());
+  }
+  envp.push_back(nullptr);
+
+  pid_t pid = 0;
+  int spawned = posix_spawn(&pid, shell.c_str(), setup.actions(),
+                            setup.attributes(), argv.data(), envp.data());
+  for (std::string& variable : variables) {
+    Wipe(variable);
+  }
+  if (spawned != 0) {
+    return Error{"Could not run " + request.program.string() + ": " +
+                 std::strerror(spawned)};
+  }
+  in->read.Close();
+  out->write.Close();
+  return std::unique_ptr<BackgroundProcess>(
+      std::make_unique<PosixBackgroundProcess>(pid, std::move(in->write),
+                                               std::move(out->read)));
 }
 
 }  // namespace brouk

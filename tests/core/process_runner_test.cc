@@ -2,7 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdlib>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
 
 namespace brouk {
 namespace {
@@ -102,6 +108,72 @@ TEST(ProcessRunnerTest, MissingProgramIsAnError) {
   ProcessRequest request;
   request.program = "/nonexistent/bw";
   EXPECT_FALSE(RunProcess(request));
+}
+
+// Waits up to 10 s for the background program to end.
+std::optional<int> WaitForExit(BackgroundProcess& process) {
+  auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (std::chrono::steady_clock::now() < deadline) {
+    if (std::optional<int> code = process.ExitCode()) {
+      return code;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  return std::nullopt;
+}
+
+TEST(ProcessRunnerTest, BackgroundProgramOutputAndExitCode) {
+  Result<std::unique_ptr<BackgroundProcess>> process =
+      StartBackgroundProcess(Helper({"err", "hello", "exit", "3"}));
+  ASSERT_TRUE(process) << process.error().message;
+  EXPECT_EQ(WaitForExit(*process.value()), 3);
+  // Output arrives shortly after the exit, through the reader thread.
+  std::string output;
+  auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (output.find("hello") == std::string::npos &&
+         std::chrono::steady_clock::now() < deadline) {
+    output += process.value()->TakeOutput();
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  EXPECT_NE(output.find("hello"), std::string::npos);
+  EXPECT_EQ(process.value()->TakeOutput(), "");
+}
+
+TEST(ProcessRunnerTest, BackgroundProgramRunsUntilStopped) {
+  Result<std::unique_ptr<BackgroundProcess>> process =
+      StartBackgroundProcess(Helper({"sleep", "60000"}));
+  ASSERT_TRUE(process) << process.error().message;
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  EXPECT_EQ(process.value()->ExitCode(), std::nullopt);
+  auto start = std::chrono::steady_clock::now();
+  process.value()->Stop();
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
+  EXPECT_NE(process.value()->ExitCode(), std::nullopt);
+  process.value()->Stop();  // A second Stop() does nothing.
+}
+
+TEST(ProcessRunnerTest, BackgroundProgramEndsWithItsOwner) {
+  // Destroying the object (as when Brouk quits) ends the program.
+  auto start = std::chrono::steady_clock::now();
+  {
+    Result<std::unique_ptr<BackgroundProcess>> process =
+        StartBackgroundProcess(Helper({"sleep", "60000"}));
+    ASSERT_TRUE(process) << process.error().message;
+  }
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(5));
+}
+
+TEST(ProcessRunnerTest, MissingBackgroundProgramFails) {
+  ProcessRequest request;
+  request.program = "/nonexistent/ssh";
+  Result<std::unique_ptr<BackgroundProcess>> process =
+      StartBackgroundProcess(request);
+  // Windows refuses to start it; elsewhere the watchdog shell reports it.
+  if (process) {
+    std::optional<int> code = WaitForExit(*process.value());
+    ASSERT_TRUE(code.has_value());
+    EXPECT_NE(*code, 0);
+  }
 }
 
 #if defined(_WIN32)
