@@ -268,6 +268,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)goForward;
 - (void)reload;
 - (void)reloadIgnoringCache;
+// Reloads the page if it failed to load and nothing is loading (the
+// profile's SSH tunnel just connected, 017).
+- (void)reloadIfLoadFailed;
 - (void)stopLoading;
 - (void)focusContent;
 // The window moved to another display (see window_screen.h).

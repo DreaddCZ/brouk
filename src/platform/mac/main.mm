@@ -5,16 +5,32 @@
 #import "platform/mac/app_delegate.h"
 #import "platform/mac/data_paths.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "brouk/app_info.h"
 #include "brouk/build_info.h"
 #include "cef/browser_app.h"
+#include "core/askpass.h"
 #include "include/cef_app.h"
 #include "include/wrapper/cef_library_loader.h"
 
 int main(int argc, char* argv[]) {
+  // Started by ssh to ask for a passphrase of a profile's SSH tunnel (017):
+  // ask the running Brouk and print the answer for ssh.
+  if (brouk::IsAskpassInvocation(argc)) {
+    std::string answer;
+    const int code = brouk::RunAskpassClient(argv[1], answer);
+    if (code == 0) {
+      std::fwrite(answer.data(), 1, answer.size(), stdout);
+      std::fputc('\n', stdout);
+      std::fflush(stdout);
+    }
+    std::fill(answer.begin(), answer.end(), '\0');
+    return code;
+  }
   // "Brouk 0.4.0 (a1b2c3d)": every report points to an exact build (019).
   if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
     std::printf("%s %s (%s)\n", brouk::kAppName, brouk::kAppVersion,

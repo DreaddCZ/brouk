@@ -3,6 +3,7 @@
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -53,11 +54,13 @@
 #include "cef/passwords_page_handler.h"
 #include "cef/profile_manager_handler.h"
 #include "cef/profile_network.h"
+#include "cef/profile_tunnels.h"
 #include "cef/settings_handler.h"
 #include "cef/static_page_handler.h"
 #include "cef/task_manager_handler.h"
 #include "core/adblock_lists.h"
 #include "core/address_input.h"
+#include "core/askpass.h"
 #include "core/bookmark_profile.h"
 #include "core/crypto.h"
 #include "core/download_paths.h"
@@ -174,6 +177,14 @@
                      sites:(std::set<std::string>)sites
                       done:(std::function<void(bool)>)done;
 - (std::string)historyView;
+// SSH tunnels (017).
+- (BOOL)profileUsesNetwork:(const brouk::ProfileId&)profile;
+- (void)tunnelChanged:(const brouk::ProfileId&)profile;
+- (void)askTunnelQuestion:(const brouk::AskpassQuestion&)question
+                     host:(const std::string&)host
+                  profile:(const brouk::ProfileId&)profile
+                   answer:
+                       (std::function<void(std::optional<std::string>)>)answer;
 @end
 
 namespace brouk {
@@ -1031,6 +1042,38 @@ class AppSettingsPage : public SettingsPageDelegate {
   ProfileRegistry& registry_;
 };
 
+// Connects the SSH tunnels of profiles (017) to windows and dialogs.
+class AppTunnels final : public ProfileTunnelsDelegate {
+ public:
+  explicit AppTunnels(BRAppDelegate* app) : app_(app) {}
+
+  bool ProfileHasTabs(const ProfileId& profile) override {
+    BRAppDelegate* app = app_;
+    return app && [app profileUsesNetwork:profile];
+  }
+  void TunnelChanged(const ProfileId& profile) override {
+    [app_ tunnelChanged:profile];
+  }
+  void AskTunnelQuestion(
+      const ProfileId& profile,
+      const std::string& host,
+      const AskpassQuestion& question,
+      std::function<void(std::optional<std::string>)> answer) override {
+    BRAppDelegate* app = app_;
+    if (!app) {
+      answer(std::nullopt);
+      return;
+    }
+    [app askTunnelQuestion:question
+                      host:host
+                   profile:profile
+                    answer:std::move(answer)];
+  }
+
+ private:
+  __weak BRAppDelegate* app_;
+};
+
 }  // namespace brouk
 
 @implementation BRAppDelegate {
@@ -1080,6 +1123,10 @@ class AppSettingsPage : public SettingsPageDelegate {
   // Each profile's request context (its isolated web data), created when the
   // profile is first used.
   std::map<brouk::ProfileId, CefRefPtr<CefRequestContext>> _requestContexts;
+  // SSH tunnels of profiles (017); declared after its delegate, so it is
+  // destroyed (stopping every ssh) first.
+  std::unique_ptr<brouk::AppTunnels> _tunnelsDelegate;
+  std::unique_ptr<brouk::ProfileTunnels> _tunnels;
   BOOL _profilesLoaded;
   BRSettingsWatcher* _settingsWatcher;
   int _remoteDebuggingPort;  // 0: off.
@@ -1124,6 +1171,10 @@ class AppSettingsPage : public SettingsPageDelegate {
     _profileManagerDelegate = std::make_unique<brouk::AppProfileManager>(self);
     _settingsPageDelegate =
         std::make_unique<brouk::AppSettingsPage>(self, *_profiles);
+    _tunnelsDelegate = std::make_unique<brouk::AppTunnels>(self);
+    _tunnels = std::make_unique<brouk::ProfileTunnels>(
+        *_tunnelsDelegate,
+        std::filesystem::path(NSBundle.mainBundle.executablePath.UTF8String));
     _downloadPaths =
         std::make_unique<brouk::DownloadPathReserver>([](const std::string& p) {
           return [NSFileManager.defaultManager
@@ -1480,7 +1531,9 @@ class AppSettingsPage : public SettingsPageDelegate {
                     [weakSelf, id](CefRefPtr<CefRequestContext> initialized) {
                       BRAppDelegate* strongSelf = weakSelf;
                       [strongSelf applySpellcheckTo:initialized];
-                      [strongSelf applyNetworkTo:initialized profile:id];
+                      [strongSelf applyNetworkTo:initialized
+                                         profile:id
+                                           inUse:YES];
                     }));
   _requestContexts[profile] = context;
   return context;
@@ -1857,6 +1910,7 @@ class AppSettingsPage : public SettingsPageDelegate {
 }
 
 - (void)releaseBrowserObjects {
+  _tunnels.reset();  // Stops every ssh (017).
   [_bookmarks saveNow];
   _adblock.reset();
   _downloads.reset();  // Before the history it records into.
@@ -2229,17 +2283,219 @@ class AppSettingsPage : public SettingsPageDelegate {
                                    url);
 }
 
-// UI thread. The profile's proxy and WebRTC policy (017).
 - (void)applyNetworkTo:(const CefRefPtr<CefRequestContext>&)context
                profile:(const brouk::ProfileId&)profile {
+  [self applyNetworkTo:context profile:profile inUse:NO];
+}
+
+// UI thread. The profile's proxy and WebRTC policy (017). `inUse`: the
+// profile is about to load something, so its SSH tunnel starts.
+- (void)applyNetworkTo:(const CefRefPtr<CefRequestContext>&)context
+               profile:(const brouk::ProfileId&)profile
+                 inUse:(BOOL)inUse {
   CEF_REQUIRE_UI_THREAD();
   std::optional<brouk::Settings> settings = _profiles->ProfileSettings(profile);
-  brouk::ApplyProfileNetwork(
-      context,
-      brouk::ReadProfileProxySettings(
-          settings ? *settings
-                   : brouk::Settings(brouk::SettingScope::kProfile)),
-      std::nullopt);
+  const brouk::ProfileProxySettings proxy = brouk::ReadProfileProxySettings(
+      settings ? *settings : brouk::Settings(brouk::SettingScope::kProfile));
+  std::optional<int> sshPort;
+  const NSInteger stateBefore = [self tunnelStateOfProfile:profile];
+  if (_tunnels) {
+    sshPort = _tunnels->Update(
+        profile, proxy,
+        _profiles->global_settings().GetString("network.ssh_path"), inUse);
+  }
+  brouk::ApplyProfileNetwork(context, proxy, sshPort);
+  if ([self tunnelStateOfProfile:profile] != stateBefore) {
+    for (BRBrowserWindowController* controller in _windows) {
+      [controller tunnelsChanged];
+    }
+  }
+}
+
+#pragma mark - SSH tunnels (017)
+
+- (BOOL)profileUsesNetwork:(const brouk::ProfileId&)profile {
+  for (BRBrowserWindowController* controller in _windows) {
+    if ([controller usesNetworkOfProfile:profile]) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+// UI thread.
+- (void)tunnelChanged:(const brouk::ProfileId&)profile {
+  CEF_REQUIRE_UI_THREAD();
+  auto it = _requestContexts.find(profile);
+  if (it != _requestContexts.end()) {
+    // The port may be new.
+    [self applyNetworkTo:it->second profile:profile inUse:NO];
+  }
+  std::optional<brouk::ProfileTunnels::Status> status =
+      _tunnels ? _tunnels->StatusOf(profile) : std::nullopt;
+  for (BRBrowserWindowController* controller in _windows) {
+    [controller tunnelsChanged];
+    if (status && status->state == brouk::TunnelState::kConnected) {
+      [controller reloadFailedTabsInProfile:profile];
+    }
+  }
+}
+
+- (NSInteger)tunnelStateOfProfile:(const brouk::ProfileId&)profile {
+  std::optional<brouk::ProfileTunnels::Status> status =
+      _tunnels ? _tunnels->StatusOf(profile) : std::nullopt;
+  return status ? static_cast<NSInteger>(status->state) : BRTunnelStateNone;
+}
+
+- (nullable NSString*)tunnelDescriptionOfProfile:
+    (const brouk::ProfileId&)profile {
+  std::optional<brouk::ProfileTunnels::Status> status =
+      _tunnels ? _tunnels->StatusOf(profile) : std::nullopt;
+  return status ? @(brouk::ProfileTunnels::Describe(*status).c_str()) : nil;
+}
+
+- (void)tunnelAction:(NSInteger)action
+             profile:(const brouk::ProfileId&)profile
+              window:(BRBrowserWindowController*)controller {
+  if (!_tunnels) {
+    return;
+  }
+  switch (static_cast<BRTunnelAction>(action)) {
+    case BRTunnelActionConnect:
+      _tunnels->Connect(profile);
+      break;
+    case BRTunnelActionDisconnect:
+      _tunnels->Disconnect(profile);
+      break;
+    case BRTunnelActionReconnect:
+      _tunnels->Reconnect(profile);
+      break;
+    case BRTunnelActionShowLog:
+      [self showTunnelLogOfProfile:profile window:controller.window];
+      break;
+  }
+}
+
+// The window to ask in: the key window if it shows the profile, else one
+// that does, else the key window.
+- (nullable NSWindow*)windowForProfile:(const brouk::ProfileId&)profile {
+  NSWindow* key = NSApp.keyWindow;
+  BRBrowserWindowController* found = nil;
+  for (BRBrowserWindowController* controller in _windows) {
+    if ([controller tabCountInProfile:profile] > 0) {
+      if (controller.window == key) {
+        return key;
+      }
+      found = found ?: controller;
+    }
+  }
+  return found ? found.window : (key ?: NSApp.mainWindow);
+}
+
+- (void)showTunnelLogOfProfile:(const brouk::ProfileId&)profile
+                        window:(nullable NSWindow*)window {
+  NSString* log = @(_tunnels->LogOf(profile).c_str());
+  if (log.length == 0) {
+    log = @"Nothing yet.";
+  }
+  NSAlert* alert = [[NSAlert alloc] init];
+  std::optional<brouk::ProfileTunnels::Status> status =
+      _tunnels->StatusOf(profile);
+  alert.messageText = status
+                          ? @(brouk::ProfileTunnels::Describe(*status).c_str())
+                          : @"SSH tunnel";
+  alert.informativeText = @"The output of ssh and Brouk's notes.";
+  NSScrollView* scroll =
+      [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 560, 260)];
+  scroll.hasVerticalScroller = YES;
+  scroll.borderType = NSBezelBorder;
+  NSTextView* text = [[NSTextView alloc]
+      initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width,
+                               scroll.contentSize.height)];
+  text.editable = NO;
+  text.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
+  text.string = log;
+  text.autoresizingMask = NSViewWidthSizable;
+  text.accessibilityLabel = @"SSH tunnel log";
+  scroll.documentView = text;
+  [text scrollToEndOfDocument:nil];
+  alert.accessoryView = scroll;
+  [alert addButtonWithTitle:@"Close"];
+  [alert addButtonWithTitle:@"Copy"];
+  void (^done)(NSModalResponse) = ^(NSModalResponse response) {
+    if (response == NSAlertSecondButtonReturn) {
+      [NSPasteboard.generalPasteboard clearContents];
+      [NSPasteboard.generalPasteboard setString:log
+                                        forType:NSPasteboardTypeString];
+    }
+  };
+  if (window) {
+    [alert beginSheetModalForWindow:window completionHandler:done];
+  } else {
+    done([alert runModal]);
+  }
+}
+
+// ssh's question in a dialog on the profile's window. A yes/no question
+// (an unknown host key) gets Connect / Cancel; anything else a secure text
+// field. Cancel stops the tunnel (it would only ask again).
+- (void)askTunnelQuestion:(const brouk::AskpassQuestion&)question
+                     host:(const std::string&)host
+                  profile:(const brouk::ProfileId&)profile
+                   answer:
+                       (std::function<void(std::optional<std::string>)>)answer {
+  const brouk::ProfileInfo info = [self profileInfo:profile];
+  const bool yesNo = question.prompt.find("(yes/no") != std::string::npos;
+  const bool confirm = question.is_confirmation();
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText =
+      [NSString stringWithFormat:@"SSH tunnel to %s for %s", host.c_str(),
+                                 info.name.c_str()];
+  alert.informativeText = @(question.prompt.c_str()) ?: @"";
+  NSSecureTextField* field = nil;
+  if (yesNo || confirm) {
+    [alert addButtonWithTitle:yesNo ? @"Connect" : @"Allow"];
+  } else {
+    field = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 24)];
+    field.accessibilityLabel = @"Answer for ssh";
+    alert.accessoryView = field;
+    [alert addButtonWithTitle:@"OK"];
+  }
+  [alert addButtonWithTitle:@"Cancel"];
+  __weak BRAppDelegate* weakSelf = self;
+  auto shared =
+      std::make_shared<std::function<void(std::optional<std::string>)>>(
+          std::move(answer));
+  brouk::ProfileId target = profile;
+  void (^done)(NSModalResponse) = ^(NSModalResponse response) {
+    if (response != NSAlertFirstButtonReturn) {
+      (*shared)(std::nullopt);
+      BRAppDelegate* strongSelf = weakSelf;
+      if (strongSelf && strongSelf->_tunnels) {
+        strongSelf->_tunnels->Disconnect(target);
+      }
+      return;
+    }
+    if (yesNo) {
+      (*shared)(std::string("yes"));
+    } else if (confirm) {
+      (*shared)(std::string());
+    } else {
+      std::string text = field.stringValue.UTF8String ?: "";
+      field.stringValue = @"";
+      (*shared)(text);
+      std::fill(text.begin(), text.end(), '\0');
+    }
+  };
+  NSWindow* window = [self windowForProfile:profile];
+  if (window) {
+    [alert beginSheetModalForWindow:window completionHandler:done];
+    if (field) {
+      [alert.window makeFirstResponder:field];
+    }
+  } else {
+    done([alert runModal]);
+  }
 }
 
 // UI thread. Chromium's own preference (spellcheck::prefs::kSpellCheckEnable).
@@ -3878,6 +4134,9 @@ static void FolderSize(NSString* path, void (^done)(std::int64_t bytes)) {
       [controller closeTabsInProfile:target];
     }
     strongSelf->_requestContexts.erase(target);
+    if (strongSelf->_tunnels) {
+      strongSelf->_tunnels->Remove(target);
+    }
     if (strongSelf->_history) {
       strongSelf->_history->CloseProfile(target);
     }

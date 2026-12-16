@@ -20,6 +20,8 @@ constexpr CGFloat kNewTabButtonWidth = 26;
 constexpr CGFloat kGroupGap = 8;
 constexpr CGFloat kLabelGap = 4;
 constexpr CGFloat kMaxLabelWidth = 160;
+// Room for the SSH tunnel dot before a group's name (017).
+constexpr CGFloat kTunnelDotSpace = 11;
 constexpr CGFloat kGroupLineHeight = 2;
 constexpr CGFloat kCloseButtonSize = 16;
 constexpr CGFloat kIconSize = 16;
@@ -354,6 +356,14 @@ NSImage* SnapshotOf(NSView* view) {
 @end
 
 @implementation BRTabGroupInfo
+
+- (instancetype)init {
+  if ((self = [super init])) {
+    _tunnelState = BRTunnelStateNone;
+  }
+  return self;
+}
+
 @end
 
 @implementation BRTabDropPlace
@@ -379,6 +389,8 @@ NSImage* SnapshotOf(NSView* view) {
   NSUInteger _count;
   NSString* _text;
   BOOL _collapsed;  // By the user.
+  NSInteger _tunnelState;
+  NSString* _tunnelText;
 }
 
 - (BOOL)isFlipped {
@@ -403,6 +415,8 @@ NSImage* SnapshotOf(NSView* view) {
   _collapsed = group.collapsed;
   _name = group.name;
   _count = group.tabs.count;
+  _tunnelState = group.tunnelState;
+  _tunnelText = group.tunnelText;
   _text = _count > 0
               ? [NSString stringWithFormat:@"%@  %lu", _name,
                                            static_cast<unsigned long>(_count)]
@@ -431,16 +445,61 @@ NSImage* SnapshotOf(NSView* view) {
   NSString* action = _autoCollapsed ? @"show its tabs"
                      : _collapsed   ? @"expand"
                                     : @"collapse";
-  self.toolTip = [NSString
+  NSString* tooltip = [NSString
       stringWithFormat:@"%@: %lu %@. Click to %@.", _name, count, tabs, action];
-  self.accessibilityLabel = [NSString
+  NSString* label = [NSString
       stringWithFormat:@"Profile %@, %lu %@, %@", _name, count, tabs,
                        [self shownCollapsed] ? @"collapsed" : @"expanded"];
+  if ([self hasTunnel] && _tunnelText.length > 0) {
+    tooltip = [NSString stringWithFormat:@"%@\n%@", tooltip, _tunnelText];
+    label = [NSString stringWithFormat:@"%@, %@", label, _tunnelText];
+  }
+  self.toolTip = tooltip;
+  self.accessibilityLabel = label;
+}
+
+- (BOOL)hasTunnel {
+  return _tunnelState != BRTunnelStateNone;
+}
+
+// The tunnel's state as a dot before the name: green connected, orange
+// connecting, red failed, hollow disconnected (017).
+- (void)drawTunnelDotIn:(NSRect)rect onColor:(BOOL)onColor {
+  NSBezierPath* dot = [NSBezierPath bezierPathWithOvalInRect:rect];
+  NSColor* color = nil;
+  switch (_tunnelState) {
+    case BRTunnelStateConnected:
+      color = NSColor.systemGreenColor;
+      break;
+    case BRTunnelStateConnecting:
+      color = NSColor.systemOrangeColor;
+      break;
+    case BRTunnelStateFailed:
+      color = NSColor.systemRedColor;
+      break;
+    default:
+      break;
+  }
+  NSColor* outline =
+      onColor ? brouk::mac::ProfileTextColor(_colorName.UTF8String ?: "")
+              : NSColor.labelColor;
+  if (color) {
+    [color setFill];
+    [dot fill];
+    [outline setStroke];
+    dot.lineWidth = 1;
+    [dot stroke];
+  } else {
+    [outline setStroke];
+    dot.lineWidth = 1.2;
+    [dot stroke];
+  }
 }
 
 - (CGFloat)preferredWidth {
   CGFloat text = [_text sizeWithAttributes:[self textAttributes]].width;
-  return std::min(std::ceil(text) + 16, kMaxLabelWidth);
+  CGFloat dot = [self hasTunnel] ? kTunnelDotSpace : 0;
+  return std::min(std::ceil(text) + 16 + dot, kMaxLabelWidth);
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
@@ -471,6 +530,13 @@ NSImage* SnapshotOf(NSView* view) {
   style.alignment = NSTextAlignmentCenter;
   attributes[NSParagraphStyleAttributeName] = style;
   NSRect textRect = NSInsetRect(chip, 6, 0);
+  if ([self hasTunnel]) {
+    NSRect dot = NSMakeRect(chip.origin.x + 7,
+                            chip.origin.y + (chip.size.height - 7) / 2, 7, 7);
+    [self drawTunnelDotIn:dot onColor:!collapsed];
+    textRect.origin.x += kTunnelDotSpace;
+    textRect.size.width -= kTunnelDotSpace;
+  }
   textRect.origin.y += (chip.size.height - 14) / 2;
   textRect.size.height = 14;
   [_text drawInRect:textRect withAttributes:attributes];
@@ -1352,6 +1418,15 @@ NSImage* SnapshotOf(NSView* view) {
 
 // Chrome's group menu, for profile groups: move the group's tabs to a new
 // window or another window.
+- (void)menuTunnelAction:(NSMenuItem*)item {
+  NSString* profile = item.representedObject;
+  if ([profile isKindOfClass:[NSString class]]) {
+    [_delegate
+        tabStripDidChooseTunnelAction:static_cast<BRTunnelAction>(item.tag)
+                              profile:profile];
+  }
+}
+
 - (nullable NSMenu*)menuForGroupLabel:(BRGroupLabelView*)label {
   BRTabGroupInfo* group = [self groupOfProfile:label.profileId];
   if (!group || group.tabs.count == 0) {
@@ -1376,6 +1451,29 @@ NSImage* SnapshotOf(NSView* view) {
                                         action:nil
                                  keyEquivalent:@""];
   another.submenu = [self moveMenuForTabs:ids newWindow:others];
+  if (group.tunnelState != BRTunnelStateNone) {
+    [menu addItem:NSMenuItem.separatorItem];
+    const BOOL running = group.tunnelState == BRTunnelStateConnecting ||
+                         group.tunnelState == BRTunnelStateConnected;
+    NSArray* items = running ? @[
+      @[ @"Disconnect SSH Tunnel", @(BRTunnelActionDisconnect) ],
+      @[ @"Reconnect SSH Tunnel", @(BRTunnelActionReconnect) ]
+    ]
+                             : @[ @[
+                                 @"Connect SSH Tunnel", @(BRTunnelActionConnect)
+                               ] ];
+    items = [items arrayByAddingObject:@[
+      @"Show SSH Tunnel Log", @(BRTunnelActionShowLog)
+    ]];
+    for (NSArray* entry in items) {
+      NSMenuItem* item = [menu addItemWithTitle:entry[0]
+                                         action:@selector(menuTunnelAction:)
+                                  keyEquivalent:@""];
+      item.target = self;
+      item.tag = [entry[1] integerValue];
+      item.representedObject = group.profileId;
+    }
+  }
   return menu;
 }
 
