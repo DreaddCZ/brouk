@@ -592,6 +592,9 @@ void App::OnContextInitialized() {
     return !settings || settings->GetBool("passwords.offer_to_save");
   });
   SetUpBitwarden();
+  // Saved proxy sign-ins (017), in Credential Manager.
+  proxy_logins_ = std::make_shared<ProxyLoginService>(
+      CreateCredentialStore(CredentialPrefix()));
   // Form autofill (009): one database for the app, its key in Credential
   // Manager, as on macOS.
   autofill_ = std::make_unique<AutofillManager>(
@@ -982,6 +985,7 @@ void App::ReleaseBrowserObjects() {
   adblock_.reset();
   autofill_.reset();   // Finishes queued work, closes the database.
   passwords_.reset();  // Finishes queued work, closes the databases.
+  proxy_logins_.reset();
   bookmarks_.reset();  // Writes pending changes.
   download_watchers_.clear();
   downloads_.reset();  // Before the history it records into.
@@ -1045,6 +1049,26 @@ std::string App::ProxyRoute(const ProfileId& profile, const std::string& url) {
     return {};
   }
   return DescribeProxyRoute(ReadProfileProxySettings(*settings), url);
+}
+
+std::optional<ProxyErrorPage> App::ProxyError(const ProfileId& profile,
+                                              const std::string& url) {
+  const std::optional<Settings> settings = profiles_.ProfileSettings(profile);
+  if (!settings) {
+    return std::nullopt;
+  }
+  std::optional<TunnelSummary> tunnel;
+  if (tunnels_) {
+    if (std::optional<ProfileTunnels::Status> status =
+            tunnels_->StatusOf(profile)) {
+      tunnel = TunnelSummary{status->state, status->problem};
+    }
+  }
+  return DescribeProxyError(ReadProfileProxySettings(*settings), url, tunnel);
+}
+
+std::shared_ptr<ProxyLoginService> App::ProxyLogins() {
+  return proxy_logins_;
 }
 
 CefRefPtr<CefRequestContext> App::InternalContext() {
@@ -2283,6 +2307,9 @@ void App::DeleteProfile(const ProfileId& id, DeleteDone done) {
                 contexts_.erase(id);
                 if (tunnels_) {
                   tunnels_->Remove(id);
+                }
+                if (proxy_logins_) {
+                  proxy_logins_->ForgetProfile(id);
                 }
                 // The web data goes at the next start, when Chromium no
                 // longer uses it.

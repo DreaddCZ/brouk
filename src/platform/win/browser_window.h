@@ -16,12 +16,14 @@
 #include <utility>
 #include <vector>
 
+#include "cef/proxy_login_service.h"
 #include "cef/search_suggest_request.h"
 #include "cef/tab_client.h"
 #include "cef/task_manager_handler.h"
 #include "core/address_suggestions.h"
 #include "core/closed_tabs.h"
 #include "core/profile_registry.h"
+#include "core/proxy_settings.h"
 #include "core/session.h"
 #include "core/shortcuts.h"
 #include "core/tab_strip_model.h"
@@ -80,6 +82,12 @@ class BrowserWindowOwner {
   virtual void TunnelAction(const ProfileId& profile,
                             TunnelCommand command,
                             BrowserWindow& window) = 0;
+  // Brouk's page for a page of the profile that could not load because its
+  // proxy or SSH tunnel cannot be reached (017); nullopt keeps Chromium's.
+  virtual std::optional<ProxyErrorPage> ProxyError(const ProfileId& profile,
+                                                   const std::string& url) = 0;
+  // Saved proxy sign-ins (017); null before they exist.
+  virtual std::shared_ptr<ProxyLoginService> ProxyLogins() = 0;
   virtual TabClientDelegate::SearchEngine SearchEngine() = 0;
   // Opens a new browser window with a tab for `url` (empty: a new, empty
   // tab) in `profile` (empty: the default profile).
@@ -406,6 +414,11 @@ class BrowserWindow final : public TabHost,
                                         const ProfileId& profile) override;
   void TabReleaseDownloadPath(const std::string& path) override;
   PasswordManager* TabPasswords() override;
+  std::shared_ptr<ProxyLoginService> TabProxyLogins() override;
+  std::optional<ProxyErrorPage> TabProxyErrorPage(
+      Tab& tab,
+      const std::string& url) override;
+  void TabTunnelAction(Tab& tab, bool connect) override;
   void ShowTabPasswordList(Tab& tab,
                            const std::vector<PasswordMenuItem>& items,
                            const std::optional<RECT>& field,

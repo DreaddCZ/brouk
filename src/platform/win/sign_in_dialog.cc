@@ -28,7 +28,11 @@ enum ControlId : int {
   kPasswordId,
   kSignInId,
   kCancelId,
+  kRememberId,
+  kRememberLabelId,
 };
+
+constexpr wchar_t kRememberText[] = L"Remember in Credential Manager";
 
 bool RegisterWindowClass() {
   static const bool registered = [] {
@@ -56,6 +60,8 @@ SignInDialog::SignInDialog(HWND owner,
     : owner_(owner),
       username_(Utf8ToWide(dialog.username)),
       password_(Utf8ToWide(dialog.password)),
+      offer_remember_(dialog.offer_remember),
+      remember_(dialog.remember),
       theme_(CurrentTheme()),
       done_(std::move(done)) {
   message_ = Utf8ToWide(dialog.origin);
@@ -92,7 +98,7 @@ void SignInDialog::Show() {
     Finish(std::nullopt);
     return;
   }
-  const int rows = 2;
+  const int rows = offer_remember_ ? 3 : 2;
   const int width = Scale(kWidth);
   const int height = Scale(kMargin) * 2 + Scale(kTextHeight) + Scale(kRowGap) +
                      rows * (Scale(kRowHeight) + Scale(kRowGap)) +
@@ -186,6 +192,20 @@ void SignInDialog::CreateControls() {
   SetAccessibleName(password_field_, L"Password");
   Clear(password_);  // Only the field keeps it now.
   y += row + gap;
+  if (offer_remember_) {
+    // The label is its own control: a themed checkbox draws its text black
+    // even in dark mode.
+    const int box = Scale(16);
+    remember_box_ = control(WC_BUTTONW, L"", WS_TABSTOP | BS_AUTOCHECKBOX,
+                            margin, y + (row - box) / 2, box, box, kRememberId);
+    SetAccessibleName(remember_box_, kRememberText);
+    SendMessageW(remember_box_, BM_SETCHECK,
+                 remember_ ? BST_CHECKED : BST_UNCHECKED, 0);
+    control(WC_STATICW, kRememberText, SS_LEFT | SS_NOPREFIX | SS_NOTIFY,
+            margin + box + Scale(6), y + (row - Scale(18)) / 2,
+            inner - box - Scale(6), Scale(18), kRememberLabelId);
+    y += row + gap;
+  }
   // Right to left: Sign In, Cancel.
   HDC dc = GetDC(window_);
   HGDIOBJ previous = SelectObject(dc, font_);
@@ -210,7 +230,10 @@ void SignInDialog::CreateControls() {
 void SignInDialog::Submit() {
   std::wstring username = WindowText(username_field_);
   std::wstring password = WindowText(password_field_);
-  HttpAuthAnswer answer{WideToUtf8(username), WideToUtf8(password)};
+  const bool remember =
+      remember_box_ &&
+      SendMessageW(remember_box_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+  HttpAuthAnswer answer{WideToUtf8(username), WideToUtf8(password), remember};
   Clear(password);
   Finish(std::move(answer));
 }
@@ -309,6 +332,15 @@ LRESULT SignInDialog::HandleMessage(UINT message,
           return 0;
         case kCancelId:
           Finish(std::nullopt);
+          return 0;
+        case kRememberLabelId:
+          // A click on the label toggles the box, as on a plain checkbox.
+          if (HIWORD(wparam) == STN_CLICKED && remember_box_) {
+            const bool checked =
+                SendMessageW(remember_box_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            SendMessageW(remember_box_, BM_SETCHECK,
+                         checked ? BST_UNCHECKED : BST_CHECKED, 0);
+          }
           return 0;
         default:
           break;

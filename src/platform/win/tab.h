@@ -14,7 +14,9 @@
 #include "cef/devtools_tools_handler.h"
 #include "cef/history_service.h"
 #include "cef/internal_page_client.h"
+#include "cef/proxy_login_service.h"
 #include "cef/tab_client.h"
+#include "core/proxy_settings.h"
 #include "core/tab_strip_model.h"
 #include "include/cef_browser.h"
 #include "include/cef_request_context.h"
@@ -74,6 +76,15 @@ class TabHost {
   virtual void TabReleaseDownloadPath(const std::string& path) = 0;
   // Passwords (008): the app's manager (null before it exists).
   virtual PasswordManager* TabPasswords() = 0;
+  // Saved proxy sign-ins (017; null before they exist).
+  virtual std::shared_ptr<ProxyLoginService> TabProxyLogins() = 0;
+  // Brouk's page for a page of `tab` that could not load because its
+  // profile's proxy cannot be reached (017); nullopt keeps Chromium's.
+  virtual std::optional<ProxyErrorPage> TabProxyErrorPage(
+      Tab& tab,
+      const std::string& url) = 0;
+  // Connect (true) or Show log (false) on that page.
+  virtual void TabTunnelAction(Tab& tab, bool connect) = 0;
   // The drop-down under a login field (`field`, screen pixels) or, without
   // one, under the key icon; one list per window. HideTabPasswordList
   // closes it if it is `tab`'s; TabPasswordListKey gives it a key typed in
@@ -215,6 +226,10 @@ class Tab final : public TabClientDelegate,
   // Reloads the page if it failed to load and nothing is loading (the
   // profile's SSH tunnel just connected, 017).
   void ReloadIfLoadFailed();
+  // Brouk's page for a proxy that cannot be reached (017), if shown, says
+  // the tunnel's state again (it changed). `force`: shown again after a
+  // button hid it.
+  void RefreshProxyError(bool force = false);
   // Reload without the cache (Ctrl+Shift+R), and stop loading (003).
   void ReloadIgnoringCache();
   void Stop();
@@ -311,6 +326,7 @@ class Tab final : public TabClientDelegate,
   void OnPopupAborted(int popup_id) override;
   void ShowJsDialog(const JsDialogRequest& request, JsDialogDone done) override;
   void DismissJsDialog() override;
+  void OnProxyConnectionFailed(const std::string& url) override;
   void OnRendererGone(RendererGoneReason reason,
                       const std::string& error_code) override;
   void OnRendererUnresponsive(UnresponsiveDone done) override;
@@ -496,6 +512,9 @@ class Tab final : public TabClientDelegate,
   std::unique_ptr<TabPanel> external_protocol_;
   std::unique_ptr<TabPanel> screen_picker_;
   std::unique_ptr<TabPanel> sad_tab_;
+  // Brouk's page for a proxy that cannot be reached (017), and its URL.
+  std::unique_ptr<TabPanel> proxy_error_;
+  std::string proxy_error_url_;
   std::unique_ptr<TabPanel> move_question_;
   // The first one is shown in permission_prompt_.
   std::deque<PendingPermission> permission_requests_;
