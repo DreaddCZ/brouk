@@ -31,7 +31,8 @@ typedef void (^BRTabDialogCompletion)(BOOL ok, NSString* input, BOOL suppress);
                             done:(brouk::JsDialogDone)done;
 
 // The sign-in dialog of HTTP authentication (012, 008), with user name and
-// password fields filled from `dialog`; `done` gets the login, or nullopt
+// password fields filled from `dialog` (for a proxy also "Remember in
+// Keychain", 017); `done` gets the login, or nullopt
 // for Cancel. Dismissed without an answer, `done` is dropped uncalled.
 + (instancetype)loginDialogFor:(const brouk::HttpAuthDialog&)dialog
                           done:(brouk::HttpAuthDone)done;

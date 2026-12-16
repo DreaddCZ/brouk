@@ -1743,6 +1743,23 @@ PasswordManager* BrowserWindow::TabPasswords() {
   return owner_.Passwords();
 }
 
+std::shared_ptr<ProxyLoginService> BrowserWindow::TabProxyLogins() {
+  return owner_.ProxyLogins();
+}
+
+std::optional<ProxyErrorPage> BrowserWindow::TabProxyErrorPage(
+    Tab& tab,
+    const std::string& url) {
+  return owner_.ProxyError(tab.profile(), url);
+}
+
+void BrowserWindow::TabTunnelAction(Tab& tab, bool connect) {
+  owner_.TunnelAction(tab.profile(),
+                      connect ? BrowserWindowOwner::TunnelCommand::kConnect
+                              : BrowserWindowOwner::TunnelCommand::kShowLog,
+                      *this);
+}
+
 void BrowserWindow::ShowTabPasswordList(
     Tab& tab,
     const std::vector<PasswordMenuItem>& items,
@@ -2385,6 +2402,9 @@ void BrowserWindow::ReloadFailedTabsInProfile(const ProfileId& profile) {
 
 void BrowserWindow::TunnelsChanged() {
   ModelChanged();
+  for (const auto& [id, tab] : tabs_) {
+    tab->RefreshProxyError();
+  }
 }
 
 void BrowserWindow::ShowTunnelDialog(TunnelDialog::Kind kind,

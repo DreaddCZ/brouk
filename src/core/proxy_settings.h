@@ -9,6 +9,7 @@
 
 #include "core/result.h"
 #include "core/settings.h"
+#include "core/ssh_tunnel.h"
 
 namespace brouk {
 
@@ -129,6 +130,37 @@ ChromiumProxyConfig ToChromiumProxyConfig(const ProfileProxySettings& settings,
 // file the proxy depends on the file: "Proxy chosen by the PAC file".
 std::string DescribeProxyRoute(const ProfileProxySettings& settings,
                                std::string_view url);
+
+// Chromium's errors for a proxy that cannot be reached or refuses the
+// connection: ERR_PROXY_CONNECTION_FAILED, ERR_TUNNEL_CONNECTION_FAILED and
+// ERR_SOCKS_CONNECTION_FAILED. Brouk shows its own page for them (017).
+bool IsProxyConnectionError(int net_error);
+
+// Brouk's page for a tab whose page could not load because its profile's
+// proxy or SSH tunnel cannot be reached (017): it says which proxy and that
+// nothing went out without it.
+struct ProxyErrorPage {
+  std::string title;    // "Proxy proxy.example.com:3128 is not reachable".
+  std::string message;  // What happened and what to do.
+  bool tunnel = false;  // An SSH tunnel: Connect and Show log are offered.
+
+  bool operator==(const ProxyErrorPage& other) const = default;
+};
+
+// The state of a profile's SSH tunnel, for its error page.
+struct TunnelSummary {
+  TunnelState state = TunnelState::kStopped;
+  std::string problem;  // Why it failed (kFailed), from ssh's output.
+};
+
+// The page for `url` in a profile with these settings; nullopt when the
+// profile has no proxy of its own for the URL (system, auto-detect, PAC,
+// or a host in "No proxy for"), where Chromium's page stays. `tunnel` is
+// the profile's SSH tunnel, if it has one (kSsh).
+std::optional<ProxyErrorPage> DescribeProxyError(
+    const ProfileProxySettings& settings,
+    std::string_view url,
+    const std::optional<TunnelSummary>& tunnel);
 
 }  // namespace brouk
 

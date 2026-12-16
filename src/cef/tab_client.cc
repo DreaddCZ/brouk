@@ -18,6 +18,7 @@
 #include "core/crypto.h"
 #include "core/external_protocol.h"
 #include "core/page_events.h"
+#include "core/proxy_settings.h"
 #include "core/visit_forwarding.h"
 #include "core/web_origin.h"
 #include "include/cef_image.h"
@@ -931,6 +932,7 @@ void TabClient::OnLoadStart(CefRefPtr<CefBrowser> /*browser*/,
   CEF_REQUIRE_UI_THREAD();
   if (frame->IsMain()) {
     main_load_failed_ = false;
+    proxy_failed_ = false;
     page_downloads_ = 0;
     if (passwords_) {
       passwords_->OnMainFrameLoadStart();
@@ -978,12 +980,16 @@ void TabClient::OnLoadError(CefRefPtr<CefBrowser> /*browser*/,
                             CefRefPtr<CefFrame> frame,
                             ErrorCode error_code,
                             const CefString& /*error_text*/,
-                            const CefString& /*failed_url*/) {
+                            const CefString& failed_url) {
   CEF_REQUIRE_UI_THREAD();
   // ERR_ABORTED: stopped by the user or turned into a download; nothing was
   // shown instead of the page.
   if (frame->IsMain() && error_code != ERR_ABORTED) {
     main_load_failed_ = true;
+    proxy_failed_ = IsProxyConnectionError(error_code);
+    if (delegate_ && proxy_failed_) {
+      delegate_->OnProxyConnectionFailed(failed_url.ToString());
+    }
   }
 }
 
@@ -1371,19 +1377,83 @@ bool TabClient::GetAuthCredentials(CefRefPtr<CefBrowser> /*browser*/,
                                    CefRefPtr<CefAuthCallback> callback) {
   CEF_REQUIRE_IO_THREAD();
   CefRefPtr<TabClient> self(this);
-  // A proxy is named by its host; its logins are not saved.
+  // A proxy is named by its host and port; its logins go to the OS
+  // credential store, not to the password manager (017).
   std::string origin =
       isProxy ? "Proxy " + host.ToString() + ":" + std::to_string(port)
               : origin_url.ToString();
   std::string area = realm.ToString();
-  CefPostTask(TID_UI, new FunctionTask([self, origin, isProxy, area, callback] {
-                self->AskAuthCredentials(origin, isProxy, area, callback);
+  if (isProxy) {
+    std::string proxy = ProxyLoginKey(host.ToString(), port);
+    CefPostTask(TID_UI, new FunctionTask([self, origin, proxy, area, callback] {
+                  auto reply = std::make_shared<AuthReply>(callback);
+                  self->AskProxyCredentials(
+                      origin, proxy, area,
+                      [reply](std::optional<HttpAuthAnswer> answer) {
+                        reply->Answer(std::move(answer));
+                      });
+                }));
+    return true;
+  }
+  CefPostTask(TID_UI, new FunctionTask([self, origin, area, callback] {
+                self->AskAuthCredentials(origin, area, callback);
               }));
   return true;
 }
 
+void TabClient::AskProxyCredentials(const std::string& title,
+                                    const std::string& proxy,
+                                    const std::string& realm,
+                                    HttpAuthDone done) {
+  CEF_REQUIRE_UI_THREAD();
+  if (!delegate_) {
+    done(std::nullopt);
+    return;
+  }
+  std::shared_ptr<ProxyLoginService> service = proxy_logins_;
+  if (!service) {
+    delegate_->ShowHttpAuthDialog({title, realm, {}, {}, false, false},
+                                  std::move(done));
+    return;
+  }
+  // As Chrome, the saved login fills the dialog; it is not sent unasked, so
+  // a wrong one never locks the account and the dialog is where it is
+  // changed or forgotten (unticking Remember).
+  CefRefPtr<TabClient> self(this);
+  ProfileId profile = proxy_logins_profile_;
+  service->Find(profile, proxy,
+                [self, service, profile, title, proxy, realm,
+                 done = std::move(done)](std::optional<ProxyLogin> saved) {
+                  if (!self->delegate_) {
+                    done(std::nullopt);
+                    return;
+                  }
+                  const bool had_saved = saved.has_value();
+                  HttpAuthDialog dialog{title,
+                                        realm,
+                                        saved ? saved->username : std::string(),
+                                        saved ? saved->password : std::string(),
+                                        true,
+                                        had_saved};
+                  if (saved) {
+                    Wipe(saved->password);
+                  }
+                  self->delegate_->ShowHttpAuthDialog(
+                      dialog, [service, profile, proxy, had_saved,
+                               done](std::optional<HttpAuthAnswer> answer) {
+                        if (answer && answer->remember) {
+                          service->Save(profile, proxy,
+                                        {answer->username, answer->password});
+                        } else if (answer && had_saved) {
+                          service->Forget(profile, proxy);
+                        }
+                        done(std::move(answer));
+                      });
+                  Wipe(dialog.password);
+                });
+}
+
 void TabClient::AskAuthCredentials(const std::string& origin_url,
-                                   bool proxy,
                                    const std::string& realm,
                                    const CefRefPtr<CefAuthCallback>& callback) {
   CEF_REQUIRE_UI_THREAD();
@@ -1391,17 +1461,12 @@ void TabClient::AskAuthCredentials(const std::string& origin_url,
   HttpAuthDone done = [reply](std::optional<HttpAuthAnswer> answer) {
     reply->Answer(std::move(answer));
   };
-  if (proxy) {
-    if (delegate_) {
-      delegate_->ShowHttpAuthDialog({origin_url, realm, {}, {}},
-                                    std::move(done));
-    }
-  } else if (passwords_) {
+  if (passwords_) {
     passwords_->OnAuthRequest(origin_url, realm, std::move(done));
   } else if (delegate_) {
     // No password manager in this tab: the dialog alone.
-    delegate_->ShowHttpAuthDialog({OriginOf(origin_url), realm, {}, {}},
-                                  std::move(done));
+    delegate_->ShowHttpAuthDialog(
+        {OriginOf(origin_url), realm, {}, {}, false, false}, std::move(done));
   }
 }
 

@@ -3,6 +3,7 @@
 
 #import <Cocoa/Cocoa.h>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "cef/tab_client.h"
 #include "core/history_store.h"
 #include "core/profile_id.h"
+#include "core/proxy_settings.h"
 #include "core/tab_strip_model.h"
 #include "include/cef_browser.h"
 #include "include/cef_request_context.h"
@@ -96,6 +98,14 @@ NS_ASSUME_NONNULL_BEGIN
 // changed; the save prompt and the key icon's menu, anchored to the icon;
 // the passwords page.
 - (nullable brouk::PasswordManager*)passwordManager;
+// Saved proxy sign-ins (017); null before CEF is ready.
+- (std::shared_ptr<brouk::ProxyLoginService>)proxyLoginService;
+// Brouk's page for a page of `tab` that could not load because its
+// profile's proxy cannot be reached (017); nullopt keeps Chromium's.
+- (std::optional<brouk::ProxyErrorPage>)tab:(BRTab*)tab
+                       proxyErrorPageForURL:(const std::string&)url;
+// Connect or Show log on that page (a BRTunnelAction).
+- (void)tab:(BRTab*)tab chooseTunnelAction:(NSInteger)action;
 - (void)tabPasswordIconChanged:(BRTab*)tab;
 - (void)tab:(BRTab*)tab
     showPasswordPrompt:(const brouk::PasswordPrompt&)prompt
@@ -271,6 +281,9 @@ NS_ASSUME_NONNULL_BEGIN
 // Reloads the page if it failed to load and nothing is loading (the
 // profile's SSH tunnel just connected, 017).
 - (void)reloadIfLoadFailed;
+// Brouk's page for a proxy that cannot be reached (017), if shown, says
+// the tunnel's state again (it changed).
+- (void)refreshProxyError;
 - (void)stopLoading;
 - (void)focusContent;
 // The window moved to another display (see window_screen.h).

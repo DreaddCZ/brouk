@@ -595,10 +595,29 @@ ChromiumProxyConfig ToChromiumProxyConfig(const ProfileProxySettings& settings,
   return out;
 }
 
-std::string DescribeProxyRoute(const ProfileProxySettings& settings,
-                               std::string_view url) {
+namespace {
+
+// Where a request for a URL goes in a profile with its own proxy.
+struct Route {
+  enum class Kind {
+    kNone,      // Not a web URL, or the profile has no proxy of its own.
+    kPac,       // Chosen by the PAC file.
+    kBypassed,  // A host in "No proxy for".
+    kSsh,       // The SSH tunnel.
+    kProxy,     // The HTTP or HTTPS proxy in `server`.
+    kSocks,     // The SOCKS proxy in `server`.
+    kNoScheme,  // Direct: proxies are set, but none for this scheme.
+    kNowhere,   // No proxy set at all: requests fail.
+  };
+  Kind kind = Kind::kNone;
+  ProxyServer server;
+  bool secure = false;
+};
+
+Route RouteOf(const ProfileProxySettings& settings, std::string_view url) {
+  Route route;
   if (!UsesOwnProxy(settings)) {
-    return {};
+    return route;
   }
   std::string normalized(url);
   if (normalized.starts_with("wss://")) {
@@ -608,34 +627,155 @@ std::string DescribeProxyRoute(const ProfileProxySettings& settings,
   }
   const std::optional<std::string> origin = WebOriginOf(normalized);
   if (!origin) {
-    return {};
+    return route;
   }
-  const bool secure = SchemeOfOrigin(*origin) == "https";
-  const std::string host = HostOfOrigin(*origin);
+  route.secure = SchemeOfOrigin(*origin) == "https";
   if (settings.mode == ProxyMode::kPac) {
-    return "Proxy chosen by the PAC file";
+    route.kind = Route::Kind::kPac;
+    return route;
   }
-  if (IsBypassed(settings.bypass, host)) {
-    return "Direct (no proxy for this site)";
+  if (IsBypassed(settings.bypass, HostOfOrigin(*origin))) {
+    route.kind = Route::Kind::kBypassed;
+    return route;
   }
   if (settings.mode == ProxyMode::kSsh) {
-    return "Through SSH tunnel " + settings.ssh_host;
+    route.kind = Route::Kind::kSsh;
+    return route;
   }
   const std::optional<ProxyServer>& scheme_proxy =
-      secure ? (settings.use_http_for_https && settings.http ? settings.http
-                                                             : settings.https)
-             : settings.http;
+      route.secure
+          ? (settings.use_http_for_https && settings.http ? settings.http
+                                                          : settings.https)
+          : settings.http;
   if (scheme_proxy) {
-    return "Through proxy " + scheme_proxy->ToString();
+    route.kind = Route::Kind::kProxy;
+    route.server = *scheme_proxy;
+  } else if (settings.socks) {
+    route.kind = Route::Kind::kSocks;
+    route.server = *settings.socks;
+  } else if (settings.http || settings.https) {
+    route.kind = Route::Kind::kNoScheme;
+  } else {
+    route.kind = Route::Kind::kNowhere;
   }
-  if (settings.socks) {
-    return "Through SOCKS proxy " + settings.socks->ToString();
-  }
-  if (settings.http || settings.https) {
-    return "Direct (no proxy for " + std::string(secure ? "HTTPS" : "HTTP") +
-           ")";
+  return route;
+}
+
+}  // namespace
+
+std::string DescribeProxyRoute(const ProfileProxySettings& settings,
+                               std::string_view url) {
+  const Route route = RouteOf(settings, url);
+  switch (route.kind) {
+    case Route::Kind::kNone:
+      return {};
+    case Route::Kind::kPac:
+      return "Proxy chosen by the PAC file";
+    case Route::Kind::kBypassed:
+      return "Direct (no proxy for this site)";
+    case Route::Kind::kSsh:
+      return "Through SSH tunnel " + settings.ssh_host;
+    case Route::Kind::kProxy:
+      return "Through proxy " + route.server.ToString();
+    case Route::Kind::kSocks:
+      return "Through SOCKS proxy " + route.server.ToString();
+    case Route::Kind::kNoScheme:
+      return "Direct (no proxy for " +
+             std::string(route.secure ? "HTTPS" : "HTTP") + ")";
+    case Route::Kind::kNowhere:
+      break;
   }
   return "Through proxy (none set: pages do not load)";
+}
+
+bool IsProxyConnectionError(int net_error) {
+  // From Chromium's net_error_list.h (CEF's cef_net_error_list.h).
+  constexpr int kTunnelConnectionFailed = -111;
+  constexpr int kSocksConnectionFailed = -120;
+  constexpr int kProxyConnectionFailed = -130;
+  return net_error == kTunnelConnectionFailed ||
+         net_error == kSocksConnectionFailed ||
+         net_error == kProxyConnectionFailed;
+}
+
+namespace {
+
+// What the error page says about the tunnel's state.
+std::string TunnelStateText(const std::optional<TunnelSummary>& tunnel) {
+  if (!tunnel) {
+    return "The tunnel is not running.";
+  }
+  switch (tunnel->state) {
+    case TunnelState::kStopped:
+      return "The tunnel is disconnected. Connect starts it.";
+    case TunnelState::kConnecting:
+      return "The tunnel is connecting; the page loads again once it is up.";
+    case TunnelState::kConnected:
+      return "The tunnel is connected now; try again.";
+    case TunnelState::kFailed:
+      break;
+  }
+  std::string problem = tunnel->problem;
+  while (!problem.empty() && (problem.back() == '.' || problem.back() == ' ')) {
+    problem.pop_back();
+  }
+  return problem.empty()
+             ? std::string("ssh could not connect. Show Log has its output.")
+             : "ssh could not connect: " + problem +
+                   ". Show Log has its output.";
+}
+
+}  // namespace
+
+std::optional<ProxyErrorPage> DescribeProxyError(
+    const ProfileProxySettings& settings,
+    std::string_view url,
+    const std::optional<TunnelSummary>& tunnel) {
+  constexpr std::string_view kNothingDirect =
+      " Brouk does not send this profile's requests without it, so nothing "
+      "was sent directly.";
+  const Route route = RouteOf(settings, url);
+  ProxyErrorPage page;
+  switch (route.kind) {
+    case Route::Kind::kNone:
+    case Route::Kind::kPac:
+    case Route::Kind::kBypassed:
+    case Route::Kind::kNoScheme:
+      return std::nullopt;
+    case Route::Kind::kSsh:
+      if (settings.ssh_host.empty()) {
+        page.title = "No SSH host is set for this profile";
+        page.message =
+            "Set the SSH host in the profile's connection settings." +
+            std::string(kNothingDirect);
+        return page;
+      }
+      page.title = "SSH tunnel " + settings.ssh_host + " is not connected";
+      page.message = TunnelStateText(tunnel) +
+                     " This profile's pages go through the tunnel." +
+                     std::string(kNothingDirect);
+      page.tunnel = true;
+      return page;
+    case Route::Kind::kProxy:
+    case Route::Kind::kSocks:
+      page.title =
+          std::string(route.kind == Route::Kind::kSocks ? "SOCKS proxy "
+                                                        : "Proxy ") +
+          route.server.ToString() + " is not reachable";
+      page.message =
+          "The proxy did not answer or refused the connection. Check that it "
+          "is running, or change the profile's connection settings." +
+          std::string(kNothingDirect);
+      return page;
+    case Route::Kind::kNowhere:
+      break;
+  }
+  page.title = "No proxy is set for this profile";
+  page.message =
+      "The profile is set to use a manual proxy, but none is given. Set one "
+      "in the profile's connection settings." +
+      std::string(kNothingDirect);
+  return page;
 }
 
 }  // namespace brouk

@@ -80,6 +80,8 @@ add_library(brouk_cef STATIC
   profile_network.h
   profile_tunnels.h
   profile_prefs.h
+  proxy_login_service.cc
+  proxy_login_service.h
   search_suggest_request.cc
   search_suggest_request.h
   settings_handler.cc

@@ -4,47 +4,75 @@
 #include <cmath>
 
 @implementation BRSadTabView {
-  void (^_reload)(void);
+  NSArray<void (^)(void)>* _actions;
   NSStackView* _stack;
 }
 
 - (instancetype)initWithMessage:(NSString*)message
                       errorCode:(NSString*)errorCode
                          reload:(void (^)(void))reload {
+  return [self initWithTitle:@"Aw, Snap!"
+                     message:message
+                   errorCode:errorCode
+                      symbol:@"exclamationmark.triangle"
+                buttonTitles:@[ @"Reload" ]
+                     actions:@[ reload ]
+          accessibilityLabel:@"This page crashed"];
+}
+
+- (instancetype)initWithTitle:(NSString*)titleText
+                      message:(NSString*)message
+                    errorCode:(NSString*)errorCode
+                       symbol:(NSString*)symbol
+                 buttonTitles:(NSArray<NSString*>*)buttonTitles
+                      actions:(NSArray<void (^)(void)>*)actions
+           accessibilityLabel:(NSString*)accessibilityLabel {
   if ((self = [super initWithFrame:NSZeroRect])) {
-    _reload = reload;
+    _actions = [actions copy];
     self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 
-    NSImageView* icon = [NSImageView
-        imageViewWithImage:
-            [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle"
-                      accessibilityDescription:nil]];
+    NSImage* image =
+        [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil]
+            ?: [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle"
+                         accessibilityDescription:nil];
+    NSImageView* icon = [NSImageView imageViewWithImage:image];
     icon.symbolConfiguration = [NSImageSymbolConfiguration
         configurationWithPointSize:44
                             weight:NSFontWeightLight];
     icon.contentTintColor = NSColor.secondaryLabelColor;
 
-    NSTextField* title = [NSTextField labelWithString:@"Aw, Snap!"];
+    NSTextField* title = [NSTextField wrappingLabelWithString:titleText];
     title.font = [NSFont systemFontOfSize:22 weight:NSFontWeightSemibold];
     NSTextField* text = [NSTextField wrappingLabelWithString:message];
     text.textColor = NSColor.secondaryLabelColor;
+    text.selectable = YES;
     NSTextField* code = [NSTextField labelWithString:errorCode];
     code.font = [NSFont systemFontOfSize:11];
     code.textColor = NSColor.tertiaryLabelColor;
     code.hidden = errorCode.length == 0;
-    NSButton* button = [NSButton buttonWithTitle:@"Reload"
-                                          target:self
-                                          action:@selector(reloadClicked:)];
-    button.keyEquivalent = @"\r";
 
-    _stack =
-        [NSStackView stackViewWithViews:@[ icon, title, text, code, button ]];
+    NSMutableArray<NSView*>* buttons = [NSMutableArray array];
+    for (NSUInteger i = 0; i < buttonTitles.count && i < _actions.count; ++i) {
+      NSButton* button = [NSButton buttonWithTitle:buttonTitles[i]
+                                            target:self
+                                            action:@selector(buttonClicked:)];
+      button.tag = static_cast<NSInteger>(i);
+      if (i == 0) {
+        button.keyEquivalent = @"\r";
+      }
+      [buttons addObject:button];
+    }
+    NSStackView* row = [NSStackView stackViewWithViews:buttons];
+    row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    row.spacing = 8;
+
+    _stack = [NSStackView stackViewWithViews:@[ icon, title, text, code, row ]];
     _stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     _stack.alignment = NSLayoutAttributeLeading;
     _stack.spacing = 10;
     [_stack setCustomSpacing:24 afterView:code];
     [self addSubview:_stack];
-    self.accessibilityLabel = @"This page crashed";
+    self.accessibilityLabel = accessibilityLabel;
   }
   return self;
 }
@@ -65,9 +93,10 @@
                             width, size.height);
 }
 
-- (void)reloadClicked:(id)sender {
-  if (_reload) {
-    _reload();
+- (void)buttonClicked:(NSButton*)sender {
+  const NSInteger index = sender.tag;
+  if (index >= 0 && static_cast<NSUInteger>(index) < _actions.count) {
+    _actions[static_cast<NSUInteger>(index)]();
   }
 }
 

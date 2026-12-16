@@ -23,6 +23,7 @@
 #include "cef/password_manager.h"
 #include "cef/profile_manager_handler.h"
 #include "cef/profile_tunnels.h"
+#include "cef/proxy_login_service.h"
 #include "cef/settings_handler.h"
 #include "cef/task_manager_handler.h"
 #include "core/askpass.h"
@@ -150,6 +151,9 @@ class App final : public BrowserWindowOwner,
       std::function<void(std::optional<std::string>)> answer) override;
   std::string ProxyRoute(const ProfileId& profile,
                          const std::string& url) override;
+  std::optional<ProxyErrorPage> ProxyError(const ProfileId& profile,
+                                           const std::string& url) override;
+  std::shared_ptr<ProxyLoginService> ProxyLogins() override;
   TabClientDelegate::SearchEngine SearchEngine() override;
   CefRefPtr<CefRequestContext> InternalContext() override;
   std::unique_ptr<CefMessageRouterBrowserSide::Handler> InternalPageHandler(
@@ -364,6 +368,8 @@ class App final : public BrowserWindowOwner,
   std::map<ProfileId, CefRefPtr<CefRequestContext>> contexts_;
   // SSH tunnels of profiles (017); stops every ssh when it goes.
   std::unique_ptr<ProfileTunnels> tunnels_;
+  // Saved proxy sign-ins (017); shared with the tabs' clients.
+  std::shared_ptr<ProxyLoginService> proxy_logins_;
   CefRefPtr<CefRequestContext> internal_context_;
   std::unique_ptr<InternalPageWindow> help_window_;
   std::unique_ptr<InternalPageWindow> profiles_window_;

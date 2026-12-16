@@ -4,6 +4,8 @@
 
 #import <Cocoa/Cocoa.h>
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,10 +19,12 @@
 #include "cef/devtools_preferences.h"
 #include "cef/devtools_tools_handler.h"
 #include "cef/history_service.h"
+#include "cef/proxy_login_service.h"
 #include "cef/tab_client.h"
 #include "core/closed_tabs.h"
 #include "core/link_router.h"
 #include "core/profile_registry.h"
+#include "core/proxy_settings.h"
 #include "core/session.h"
 #include "core/tab_strip_model.h"
 #include "include/cef_request_context.h"
@@ -75,6 +79,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)tunnelAction:(NSInteger)action
              profile:(const brouk::ProfileId&)profile
               window:(BRBrowserWindowController*)controller;
+// Brouk's page for a page of the profile that could not load because its
+// proxy or SSH tunnel cannot be reached (017); nullopt keeps Chromium's.
+- (std::optional<brouk::ProxyErrorPage>)
+    proxyErrorPageForProfile:(const brouk::ProfileId&)profile
+                         url:(const std::string&)url;
+// Saved proxy sign-ins (017); null before CEF is ready.
+- (std::shared_ptr<brouk::ProxyLoginService>)proxyLoginService;
 - (void)browserWindowDidCreateBrowser;
 - (void)browserWindowDidCloseBrowser;
 - (void)browserWindowWillClose:(BRBrowserWindowController*)controller;

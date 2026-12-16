@@ -319,5 +319,88 @@ TEST(ProxySettingsTest, DescribesTheRoute) {
             "Through SSH tunnel jump.example.com");
 }
 
+TEST(ProxySettingsTest, KnowsProxyConnectionErrors) {
+  EXPECT_TRUE(IsProxyConnectionError(-130));   // ERR_PROXY_CONNECTION_FAILED
+  EXPECT_TRUE(IsProxyConnectionError(-111));   // ERR_TUNNEL_CONNECTION_FAILED
+  EXPECT_TRUE(IsProxyConnectionError(-120));   // ERR_SOCKS_CONNECTION_FAILED
+  EXPECT_FALSE(IsProxyConnectionError(-121));  // Host unreachable via SOCKS.
+  EXPECT_FALSE(IsProxyConnectionError(-105));  // ERR_NAME_NOT_RESOLVED
+  EXPECT_FALSE(IsProxyConnectionError(0));
+}
+
+TEST(ProxySettingsTest, DescribesProxyErrorOfManualProxies) {
+  ProfileProxySettings settings;
+  settings.mode = ProxyMode::kManual;
+  settings.http = ProxyServer{"proxy.example.com", 3128};
+  settings.socks = ProxyServer{"127.0.0.1", 1080};
+  settings.use_http_for_https = false;
+  settings.bypass = {".corp.example"};
+
+  std::optional<ProxyErrorPage> page =
+      DescribeProxyError(settings, "http://example.com/", std::nullopt);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(page->title, "Proxy proxy.example.com:3128 is not reachable");
+  EXPECT_NE(page->message.find("nothing was sent directly"), std::string::npos);
+  EXPECT_FALSE(page->tunnel);
+
+  // HTTPS has no proxy of its own: the SOCKS proxy.
+  page = DescribeProxyError(settings, "https://example.com/", std::nullopt);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(page->title, "SOCKS proxy 127.0.0.1:1080 is not reachable");
+
+  // Hosts without a proxy keep Chromium's page.
+  EXPECT_FALSE(
+      DescribeProxyError(settings, "https://a.corp.example/", std::nullopt));
+
+  settings.http.reset();
+  settings.socks.reset();
+  page = DescribeProxyError(settings, "https://example.com/", std::nullopt);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(page->title, "No proxy is set for this profile");
+}
+
+TEST(ProxySettingsTest, DescribesProxyErrorOfSshTunnels) {
+  ProfileProxySettings settings;
+  settings.mode = ProxyMode::kSsh;
+  settings.ssh_host = "jump.example.com";
+  std::optional<ProxyErrorPage> page = DescribeProxyError(
+      settings, "https://example.com/",
+      TunnelSummary{TunnelState::kFailed, "Connection refused"});
+  ASSERT_TRUE(page);
+  EXPECT_EQ(page->title, "SSH tunnel jump.example.com is not connected");
+  EXPECT_TRUE(page->message.starts_with(
+      "ssh could not connect: Connection refused. Show Log"));
+  EXPECT_NE(page->message.find("nothing was sent directly"), std::string::npos);
+  EXPECT_TRUE(page->tunnel);
+
+  page = DescribeProxyError(settings, "https://example.com/",
+                            TunnelSummary{TunnelState::kConnecting, ""});
+  ASSERT_TRUE(page);
+  EXPECT_TRUE(page->message.starts_with("The tunnel is connecting"));
+  page = DescribeProxyError(settings, "https://example.com/",
+                            TunnelSummary{TunnelState::kStopped, ""});
+  ASSERT_TRUE(page);
+  EXPECT_TRUE(page->message.starts_with("The tunnel is disconnected"));
+
+  settings.ssh_host.clear();
+  page = DescribeProxyError(settings, "https://example.com/", std::nullopt);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(page->title, "No SSH host is set for this profile");
+  EXPECT_FALSE(page->tunnel);
+}
+
+TEST(ProxySettingsTest, KeepsChromiumErrorPageWithoutOwnProxy) {
+  ProfileProxySettings settings;
+  EXPECT_FALSE(
+      DescribeProxyError(settings, "https://example.com/", std::nullopt));
+  settings.mode = ProxyMode::kPac;
+  settings.pac_url = "https://wpad.example/proxy.pac";
+  EXPECT_FALSE(
+      DescribeProxyError(settings, "https://example.com/", std::nullopt));
+  settings.mode = ProxyMode::kManual;
+  settings.http = ProxyServer{"proxy.example.com", 3128};
+  EXPECT_FALSE(DescribeProxyError(settings, "brouk://settings/", std::nullopt));
+}
+
 }  // namespace
 }  // namespace brouk

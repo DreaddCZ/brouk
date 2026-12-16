@@ -80,16 +80,23 @@ NSString* ToNSString(const std::string& s) {
           ? [origin stringByAppendingString:
                         @"\nYour connection to this site is not private."]
           : origin;
-  return
-      [[BRTabDialogView alloc] initLoginWithMessage:message
-                                           username:ToNSString(dialog.username)
-                                           password:ToNSString(dialog.password)
-                                               done:std::move(done)];
+  BRTabDialogView* view = [[BRTabDialogView alloc]
+      initLoginWithMessage:message
+                  username:ToNSString(dialog.username)
+                  password:ToNSString(dialog.password)
+             rememberTitle:dialog.offer_remember ? @"Remember in Keychain" : nil
+                      done:std::move(done)];
+  if (view->_suppress) {
+    view->_suppress.state =
+        dialog.remember ? NSControlStateValueOn : NSControlStateValueOff;
+  }
+  return view;
 }
 
 - (instancetype)initLoginWithMessage:(NSString*)message
                             username:(NSString*)username
                             password:(NSString*)password
+                       rememberTitle:(nullable NSString*)rememberTitle
                                 done:(brouk::HttpAuthDone)done {
   // The fields exist before the panel is built, which lays them out.
   _username = [NSTextField textFieldWithString:username];
@@ -104,7 +111,7 @@ NSString* ToNSString(const std::string& s) {
                      okTitle:@"Sign In"
                  cancelTitle:@"Cancel"
                   promptText:nil
-               checkboxTitle:nil
+               checkboxTitle:rememberTitle
                   completion:^(BOOL, NSString*, BOOL){
                   }];
   _username.target = self;
@@ -301,8 +308,10 @@ NSString* ToNSString(const std::string& s) {
     _completion = nil;
     std::optional<brouk::HttpAuthAnswer> answer;
     if (ok) {
-      answer = brouk::HttpAuthAnswer{_username.stringValue.UTF8String ?: "",
-                                     _password.stringValue.UTF8String ?: ""};
+      answer = brouk::HttpAuthAnswer{
+          _username.stringValue.UTF8String ?: "",
+          _password.stringValue.UTF8String ?: "",
+          _suppress != nil && _suppress.state == NSControlStateValueOn};
     }
     _password.stringValue = @"";
     [self removeFromSuperview];

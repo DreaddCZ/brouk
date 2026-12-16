@@ -1261,6 +1261,9 @@ NSButton* ToolbarButton(NSString* symbol,
 
 - (void)tunnelsChanged {
   [self modelDidChange];
+  for (BRTab* tab in _tabs.allValues) {
+    [tab refreshProxyError];
+  }
 }
 
 - (void)closeTabsInProfile:(const brouk::ProfileId&)profile {
@@ -3379,6 +3382,23 @@ static std::int64_t Now() {
 
 - (nullable brouk::PasswordManager*)passwordManager {
   return [_owner passwordManager];
+}
+
+- (std::shared_ptr<brouk::ProxyLoginService>)proxyLoginService {
+  id<BRBrowserWindowOwner> owner = _owner;
+  return owner ? [owner proxyLoginService] : nullptr;
+}
+
+- (std::optional<brouk::ProxyErrorPage>)tab:(BRTab*)tab
+                       proxyErrorPageForURL:(const std::string&)url {
+  // A C++ value from a message to nil is not constructed: check first.
+  id<BRBrowserWindowOwner> owner = _owner;
+  return owner ? [owner proxyErrorPageForProfile:tab.profileId url:url]
+               : std::nullopt;
+}
+
+- (void)tab:(BRTab*)tab chooseTunnelAction:(NSInteger)action {
+  [_owner tunnelAction:action profile:tab.profileId window:self];
 }
 
 - (void)updateKeyButton {

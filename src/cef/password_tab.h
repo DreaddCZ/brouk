@@ -79,10 +79,15 @@ struct HttpAuthDialog {
   std::string realm;   // The site's name for what it protects; may be empty.
   std::string username;
   std::string password;
+  // A proxy's sign-in (017): a "Remember" checkbox saves the login in the OS
+  // credential store; `remember` is its first state.
+  bool offer_remember = false;
+  bool remember = false;
 };
 struct HttpAuthAnswer {
   std::string username;
   std::string password;
+  bool remember = false;  // Only with HttpAuthDialog::offer_remember.
 };
 // nullopt: the user cancelled.
 using HttpAuthDone = std::function<void(std::optional<HttpAuthAnswer>)>;

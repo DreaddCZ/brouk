@@ -13,8 +13,9 @@ namespace brouk::win {
 
 // A site's sign-in dialog for HTTP authentication (012, 008), as on macOS:
 // the site, user name and password (filled from a saved login), Sign In
-// and Cancel. A small window in the middle of `owner`, which is disabled
-// while it is open. UI thread.
+// and Cancel; for a proxy also "Remember in Credential Manager" (017). A small
+// window in the middle of `owner`, which is disabled while it is open. UI
+// thread.
 class SignInDialog {
  public:
   // `done` runs once, when the dialog closes (nullopt: cancelled); the
@@ -53,12 +54,15 @@ class SignInDialog {
   std::wstring message_;
   std::wstring username_;
   std::wstring password_;
+  bool offer_remember_ = false;
+  bool remember_ = false;
   Theme theme_;
   HttpAuthDone done_;
   HFONT font_ = nullptr;
   HWND window_ = nullptr;
   HWND username_field_ = nullptr;
   HWND password_field_ = nullptr;
+  HWND remember_box_ = nullptr;
   HBRUSH background_ = nullptr;
   HBRUSH field_ = nullptr;
   bool owner_was_enabled_ = false;

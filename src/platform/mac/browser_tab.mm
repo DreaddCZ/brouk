@@ -10,6 +10,7 @@
 #import "platform/mac/sad_tab_view.h"
 #import "platform/mac/screen_share_picker.h"
 #import "platform/mac/tab_dialog_view.h"
+#import "platform/mac/tab_strip_view.h"
 #import "platform/mac/window_screen.h"
 
 #include <algorithm>
@@ -71,6 +72,7 @@ NSString* StripFragment(NSString* url) {
                       done:(brouk::HttpAuthDone)done;
 - (void)handleRendererGone:(brouk::RendererGoneReason)reason
                  errorCode:(NSString*)errorCode;
+- (void)handleProxyConnectionFailed:(const std::string&)url;
 - (void)handleUnresponsive:(brouk::UnresponsiveDone)done;
 - (void)handleResponsive;
 - (void)handleFindResult:(int)count active:(int)active final:(BOOL)final;
@@ -161,6 +163,9 @@ class TabDelegateBridge : public TabClientDelegate {
   void OnRendererGone(RendererGoneReason reason,
                       const std::string& error_code) override {
     [tab_ handleRendererGone:reason errorCode:ToNSString(error_code)];
+  }
+  void OnProxyConnectionFailed(const std::string& url) override {
+    [tab_ handleProxyConnectionFailed:url];
   }
   void OnRendererUnresponsive(UnresponsiveDone done) override {
     [tab_ handleUnresponsive:std::move(done)];
@@ -489,6 +494,10 @@ class TabInternalPageBridge : public InternalPageDelegate {
       _pendingDesktopSource;
   BRTabDialogView* _externalProtocolDialog;
   BRSadTabView* _sadTab;
+  // Brouk's page for a proxy that cannot be reached (017), and the URL it
+  // is shown for.
+  BRSadTabView* _proxyError;
+  std::string _proxyErrorURL;
   BRAdblockBlockedView* _blockedView;
   std::vector<brouk::AdblockRequestInfo> _adblockRequests;
   BOOL _clientDetached;
@@ -554,6 +563,10 @@ class TabInternalPageBridge : public InternalPageDelegate {
   _client->SetAutofill([delegate autofillManager]);
   // Downloads (014) go to the app's list.
   _client->SetDownloads([delegate downloadService], _profileId);
+  // Saved proxy sign-ins (017).
+  if (delegate) {
+    _client->SetProxyLogins([delegate proxyLoginService], _profileId);
+  }
 }
 
 - (void)dealloc {
@@ -1022,6 +1035,54 @@ class TabInternalPageBridge : public InternalPageDelegate {
   [_delegate tabDidChangeState:self];
 }
 
+// Main thread. The page could not load because the profile's proxy or SSH
+// tunnel cannot be reached (017): Brouk's page over Chromium's, which says
+// which proxy and offers Try Again, and for a tunnel Connect and Show Log.
+- (void)handleProxyConnectionFailed:(const std::string&)url {
+  id<BRTabDelegate> delegate = _delegate;
+  // A C++ value from a message to nil is not constructed: check first.
+  std::optional<brouk::ProxyErrorPage> page =
+      delegate ? [delegate tab:self proxyErrorPageForURL:url] : std::nullopt;
+  [_proxyError removeFromSuperview];
+  _proxyError = nil;
+  if (!page) {
+    return;
+  }
+  _proxyErrorURL = url;
+  __weak BRTab* weakSelf = self;
+  NSMutableArray<NSString*>* titles =
+      [NSMutableArray arrayWithObject:@"Try Again"];
+  NSMutableArray<void (^)(void)>* actions = [NSMutableArray arrayWithObject:^{
+    [weakSelf reload];
+  }];
+  if (page->tunnel) {
+    [titles addObjectsFromArray:@[ @"Connect", @"Show Log" ]];
+    [actions addObject:^{
+      BRTab* tab = weakSelf;
+      [tab.delegate tab:tab chooseTunnelAction:BRTunnelActionConnect];
+    }];
+    [actions addObject:^{
+      BRTab* tab = weakSelf;
+      [tab.delegate tab:tab chooseTunnelAction:BRTunnelActionShowLog];
+    }];
+  }
+  _proxyError = [[BRSadTabView alloc] initWithTitle:ToNSString(page->title)
+                                            message:ToNSString(page->message)
+                                          errorCode:@""
+                                             symbol:@"network.slash"
+                                       buttonTitles:titles
+                                            actions:actions
+                                 accessibilityLabel:ToNSString(page->title)];
+  _proxyError.frame = _containerView.bounds;
+  [_containerView addSubview:_proxyError];
+}
+
+- (void)refreshProxyError {
+  if (_proxyError) {
+    [self handleProxyConnectionFailed:std::string(_proxyErrorURL)];
+  }
+}
+
 // Main thread. True while a modal panel or sheet is up. The print dialog
 // keeps the page busy until it closes, so the page then looks unresponsive;
 // Chrome does not ask about it, and our question could not be answered
@@ -1123,6 +1184,11 @@ class TabInternalPageBridge : public InternalPageDelegate {
     // A new load (e.g. Reload) replaces the crash page.
     [_sadTab removeFromSuperview];
     _sadTab = nil;
+  }
+  if (!loading && _proxyError && !(_client && _client->proxy_failed())) {
+    // A page loaded, or failed for another reason.
+    [_proxyError removeFromSuperview];
+    _proxyError = nil;
   }
   _isLoading = loading;
   _canGoBack = back;
@@ -1896,6 +1962,8 @@ class TabInternalPageBridge : public InternalPageDelegate {
   _screenRequested = NO;
   [_sadTab removeFromSuperview];
   _sadTab = nil;
+  [_proxyError removeFromSuperview];
+  _proxyError = nil;
   _deferred = YES;
   _deferredContext = context;
   [_delegate tabDidChangeState:self];

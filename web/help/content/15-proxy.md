@@ -17,7 +17,7 @@ Changes apply at once, also to open tabs. Only "Use system proxy settings" looks
 
 - **No proxy for** (manual and SSH tunnel): hosts, `.example.com` for its subdomains, IP addresses and ranges such as `10.0.0.0/8`, and `<local>` for plain names without a dot, separated by commas. `localhost` and `127.0.0.1` never go through a proxy.
 - Host names are looked up **on the proxy side**, for SOCKS and HTTP proxies alike, so internal names such as `jira.client.example` work when only the client's network knows them, and your local DNS never sees them. [Secure DNS](#secure-dns) does not apply to them.
-- If the proxy cannot be reached, the profile's pages **do not load**: Brouk never falls back to a direct connection. The same happens when a PAC file cannot be loaded.
+- If the proxy cannot be reached, the profile's pages **do not load**: Brouk never falls back to a direct connection. The tab then shows Brouk's own page, "Proxy *host:port* is not reachable", with **Try Again**. The same happens when a PAC file cannot be loaded (there, with Chromium's error page).
 - **WebRTC only through the proxy** (on by default) keeps your local address hidden from pages in a profile with its own proxy. Turn it off for the profile if video calls there need it.
 - The site information button (left of the address, see [site permissions](#permissions)) says which proxy it goes through, e.g. "Through SOCKS proxy 127.0.0.1:1080".
 - Requests that belong to no profile — update checks, filter list downloads, the Bitwarden CLI — use the system proxy settings.
@@ -36,7 +36,15 @@ With **SSH tunnel**, Brouk runs `ssh -D` to a host and sends the profile's traff
 
 The profile's group label in the tab strip shows the tunnel's state with a dot before its name: green connected, orange connecting, red failed, hollow disconnected. Hover the label for the host and how long it has been connected, or why it failed. Right-click it for **Connect**, **Disconnect** and **Reconnect SSH tunnel**, and **Show SSH tunnel log** (ssh's output, to find out why it failed).
 
-While the tunnel is not connected, the profile's pages do not load: nothing goes out directly.
+While the tunnel is not connected, the profile's pages do not load: nothing goes out directly. Their tabs show "SSH tunnel *host* is not connected" with the tunnel's state (connecting, or why ssh failed) and **Try Again**, **Connect** and **Show Log**. Once the tunnel connects, they load by themselves.
+
+### Proxy sign-in {#profile-proxy-sign-in}
+
+When an HTTP or HTTPS proxy asks for a user name and password, Brouk shows its sign-in dialog with the proxy's address. Tick **Remember in {mac}Keychain{/mac}{win}Credential Manager{/win}** to save them there; they are never written to Brouk's settings files or a profile export, and each profile keeps its own.
+
+Next time the dialog opens filled in, so you only press **Sign In**. To forget a saved sign-in, untick **Remember** there and sign in. Deleting the profile removes its saved proxy sign-ins too.
+
+SOCKS proxies with a user name and password are not supported (Chromium cannot sign in to them); use an SSH tunnel or an HTTP proxy instead.
 
 ### Example: a client's VPN in a container {#profile-proxy-container}
 

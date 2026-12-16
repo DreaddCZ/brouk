@@ -96,6 +96,7 @@ Tab::Tab(TabHost& host, TabId id, HWND parent, ProfileId profile)
   // Downloads (014) go to the app's list; passwords (008) are the profile's.
   client_->SetDownloads(host_->TabDownloads(), profile_);
   client_->SetPasswords(host_->TabPasswords(), profile_);
+  client_->SetProxyLogins(host_->TabProxyLogins(), profile_);
   client_->SetAutofill(host_->TabAutofill());
   client_->SetAdblock(host_->TabAdblock(), profile_);
   if (RegisterContainerClass(&Tab::ContainerProc)) {
@@ -121,8 +122,8 @@ Tab::~Tab() {
   // The panels' windows go before the container they are in.
   for (auto* panel :
        {&js_dialog_, &unresponsive_, &external_protocol_, &screen_picker_,
-        &sad_tab_, &permission_prompt_, &move_question_, &restore_pages_,
-        &paused_bar_, &blocked_page_, &picked_rule_}) {
+        &sad_tab_, &proxy_error_, &permission_prompt_, &move_question_,
+        &restore_pages_, &paused_bar_, &blocked_page_, &picked_rule_}) {
     panel->reset();
   }
   find_bar_.reset();
@@ -257,8 +258,8 @@ void Tab::OnContainerSize() {
   }
   for (TabPanel* panel :
        {js_dialog_.get(), unresponsive_.get(), external_protocol_.get(),
-        screen_picker_.get(), sad_tab_.get(), permission_prompt_.get(),
-        blocked_page_.get(), picked_rule_.get()}) {
+        screen_picker_.get(), sad_tab_.get(), proxy_error_.get(),
+        permission_prompt_.get(), blocked_page_.get(), picked_rule_.get()}) {
     if (panel) {
       panel->Place();
     }
@@ -445,6 +446,8 @@ void Tab::Focus() {
     panel->Focus();
   } else if (sad_tab_ && !sad_tab_->answered()) {
     sad_tab_->Focus();
+  } else if (proxy_error_ && !proxy_error_->answered()) {
+    proxy_error_->Focus();
   } else if (browser_) {
     browser_->GetHost()->SetFocus(true);
   }
@@ -660,6 +663,10 @@ void Tab::OnLoadingStateChanged(bool is_loading,
     // A new load (Reload) replaces the crash page.
     sad_tab_.reset();
   }
+  if (!is_loading && proxy_error_ && !(client_ && client_->proxy_failed())) {
+    // A page loaded, or failed for another reason.
+    proxy_error_.reset();
+  }
   if (is_loading && !loading_ && js_dialog_ && !js_dialog_->answered() &&
       js_dialog_while_idle_) {
     // A navigation (the address bar, back) cancels the page's dialog, as
@@ -820,6 +827,7 @@ void Tab::OnBrowserClosed() {
     client_ = new TabClient(this);
     client_->SetDownloads(host_->TabDownloads(), profile_);
     client_->SetPasswords(host_->TabPasswords(), profile_);
+    client_->SetProxyLogins(host_->TabProxyLogins(), profile_);
     client_->SetAutofill(host_->TabAutofill());
     client_->SetAdblock(host_->TabAdblock(), profile_);
     deferred_context_ = std::move(unload_context_);
@@ -828,6 +836,7 @@ void Tab::OnBrowserClosed() {
     camera_ = false;
     microphone_ = false;
     sad_tab_.reset();
+    proxy_error_.reset();
     host_->OnTabChanged(*this);
     return;
   }
@@ -921,6 +930,55 @@ void Tab::OnRendererGone(RendererGoneReason reason,
   }
   loading_ = false;
   host_->OnTabChanged(*this);
+}
+
+// Brouk's page for a page that could not load because the profile's proxy
+// or SSH tunnel cannot be reached (017), over Chromium's: which proxy, Try
+// Again, and for a tunnel Connect and Show Log.
+void Tab::OnProxyConnectionFailed(const std::string& url) {
+  const bool refocus = FocusInTab();
+  proxy_error_.reset();
+  std::optional<ProxyErrorPage> page = host_->TabProxyErrorPage(*this, url);
+  if (!page) {
+    return;
+  }
+  proxy_error_url_ = url;
+  TabPanel::Content content;
+  content.placement = TabPanel::Placement::kFill;
+  content.width = 480;
+  content.icon = kWarningGlyph;
+  content.title = Utf8ToWide(page->title);
+  content.message = Utf8ToWide(page->message);
+  content.buttons = {L"Try Again"};
+  if (page->tunnel) {
+    content.buttons.emplace_back(L"Connect");
+    content.buttons.emplace_back(L"Show Log");
+  }
+  std::weak_ptr<int> alive = alive_;
+  proxy_error_ = MakePanel(
+      std::move(content), [this, alive](const TabPanel::Answer& answer) {
+        if (alive.expired()) {
+          return;
+        }
+        if (answer.button == 0) {
+          Reload();
+          return;
+        }
+        // The panel hid itself: it comes back, as the page still failed.
+        RefreshProxyError(/*force=*/true);
+        if (answer.button == 1 || answer.button == 2) {
+          host_->TabTunnelAction(*this, answer.button == 1);
+        }
+      });
+  if (refocus && IsWindowVisible(container_)) {
+    proxy_error_->Focus();
+  }
+}
+
+void Tab::RefreshProxyError(bool force) {
+  if (proxy_error_ || force) {
+    OnProxyConnectionFailed(std::string(proxy_error_url_));
+  }
 }
 
 // Chrome's "Page unresponsive" question, over the tab.
