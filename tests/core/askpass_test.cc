@@ -16,6 +16,8 @@
 #include <thread>
 #include <vector>
 
+#include "core/local_net.h"
+
 namespace brouk {
 namespace {
 
@@ -193,7 +195,8 @@ TEST(AskpassTest, StartRemovesFoldersOfCrashedBrouks) {
         answer(std::nullopt);
       });
   ASSERT_TRUE(second);
-  EXPECT_TRUE(std::filesystem::exists(server.value()->socket_path()));
+  // (Not filesystem::exists: it fails on Windows' socket files.)
+  EXPECT_TRUE(ConnectLocalSocket(server.value()->socket_path()));
   std::filesystem::remove_all(other, error);
 }
 
