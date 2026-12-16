@@ -276,6 +276,9 @@ class TabClient : public CefClient,
   // The password manager for the tab's profile (008), set before its
   // browser is created. `manager` outlives every browser. UI thread.
   void SetPasswords(PasswordManager* manager, const ProfileId& profile);
+  // Whether the main frame shows an error page instead of its page (e.g.
+  // the SSH tunnel was not up yet, 017). UI thread.
+  bool main_load_failed() const { return main_load_failed_; }
   // The key icon in the address bar was clicked. UI thread.
   void OnPasswordKeyIconClicked();
   // The tab is back in front: a save prompt that waited shows. UI thread.

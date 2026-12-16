@@ -71,12 +71,14 @@ add_library(brouk_cef STATIC
   permission_mapping.cc
   permission_mapping.h
   profile_network.cc
+  profile_tunnels.cc
   profile_prefs.cc
   profile_links.cc
   profile_links.h
   profile_manager_handler.cc
   profile_manager_handler.h
   profile_network.h
+  profile_tunnels.h
   profile_prefs.h
   search_suggest_request.cc
   search_suggest_request.h
