@@ -78,6 +78,7 @@ add_executable(brouk_core_tests
   core/screen_share_test.cc
   core/search_engines_test.cc
   core/secret_store_test.cc
+  core/proxy_logins_test.cc
   core/proxy_settings_test.cc
   core/secure_dns_test.cc
   core/security_check_test.cc

@@ -129,6 +129,8 @@ set(BROUK_CORE_SOURCES
   search_engines.h
   secret_store.cc
   secret_store.h
+  proxy_logins.cc
+  proxy_logins.h
   proxy_settings.cc
   proxy_settings.h
   secure_dns.cc
