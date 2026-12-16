@@ -212,6 +212,9 @@ class Tab final : public TabClientDelegate,
   void GoBack();
   void GoForward();
   void Reload();
+  // Reloads the page if it failed to load and nothing is loading (the
+  // profile's SSH tunnel just connected, 017).
+  void ReloadIfLoadFailed();
   // Reload without the cache (Ctrl+Shift+R), and stop loading (003).
   void ReloadIgnoringCache();
   void Stop();

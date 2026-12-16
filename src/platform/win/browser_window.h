@@ -46,6 +46,7 @@
 #include "platform/win/tab_panel.h"
 #include "platform/win/tab_strip.h"
 #include "platform/win/theme.h"
+#include "platform/win/tunnel_dialog.h"
 #include "platform/win/undo_notice.h"
 
 namespace brouk::win {
@@ -74,6 +75,11 @@ class BrowserWindowOwner {
   // profile (017); empty without a proxy of the profile's own.
   virtual std::string ProxyRoute(const ProfileId& profile,
                                  const std::string& url) = 0;
+  // The group menu's commands for a profile's SSH tunnel (017).
+  enum class TunnelCommand { kConnect, kDisconnect, kReconnect, kShowLog };
+  virtual void TunnelAction(const ProfileId& profile,
+                            TunnelCommand command,
+                            BrowserWindow& window) = 0;
   virtual TabClientDelegate::SearchEngine SearchEngine() = 0;
   // Opens a new browser window with a tab for `url` (empty: a new, empty
   // tab) in `profile` (empty: the default profile).
@@ -311,6 +317,19 @@ class BrowserWindow final : public TabHost,
   int TabCountInProfile(const ProfileId& profile) const;
   void CloseTabsInProfile(const ProfileId& profile);
   void ProfilesChanged();
+  // SSH tunnels (017): whether a tab of the profile here may use the
+  // network (open, not closing, not a restored tab waiting to be shown);
+  // reloading its tabs showing an error page once the tunnel connected;
+  // redrawing the group labels; ssh's question or the log in a dialog
+  // (`done` gets nullopt for Cancel, and when another dialog is open).
+  bool UsesNetworkOfProfile(const ProfileId& profile) const;
+  void ReloadFailedTabsInProfile(const ProfileId& profile);
+  void TunnelsChanged();
+  void ShowTunnelDialog(TunnelDialog::Kind kind,
+                        std::wstring title,
+                        std::wstring message,
+                        std::wstring log,
+                        TunnelDialog::Done done);
   HWND hwnd() const { return window_; }
   bool is_normal() const { return kind_ == Kind::kNormal; }
   bool closing() const { return closing_; }
@@ -730,6 +749,7 @@ class BrowserWindow final : public TabHost,
   // opened a new tab): offered when it is back in front, as Chrome. 0: none.
   TabId password_prompt_tab_ = 0;
   std::unique_ptr<BitwardenPasswordDialog> bitwarden_dialog_;
+  std::unique_ptr<TunnelDialog> tunnel_dialog_;
   std::unique_ptr<SignInDialog> sign_in_dialog_;
   // Autofill (009): the offer to save a submitted form, under the star.
   std::unique_ptr<AutofillPromptBubble> autofill_prompt_;

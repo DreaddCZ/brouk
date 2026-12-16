@@ -966,6 +966,7 @@ void App::SaveSessionAtQuit() {
 
 void App::ReleaseBrowserObjects() {
   session_ready_ = false;
+  tunnels_.reset();  // Stops every ssh (017).
   if (updater_) {
     updater_->Stop();
   }
@@ -1008,7 +1009,7 @@ CefRefPtr<CefRequestContext> App::RequestContext(const ProfileId& profile) {
   CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(
       settings, MakeProfileContextHandler(
                     [this, id](CefRefPtr<CefRequestContext> initialized) {
-                      ApplyNetwork(id, initialized);
+                      ApplyNetwork(id, initialized, /*in_use=*/true);
                     }));
   context->SetChromeColorScheme(color_variant_, 0);
   contexts_[id] = context;
@@ -1020,10 +1021,22 @@ ProfileId App::DefaultProfile() {
 }
 
 TabStrip::GroupLook App::ProfileLook(const ProfileId& profile) {
+  TabStrip::GroupLook look;
   if (const ProfileInfo* info = profiles_.Find(profile)) {
-    return {info->name, info->color};
+    look.name = info->name;
+    look.color = info->color;
+  } else {
+    look.name = profile;
+    look.color = "grey";
   }
-  return {profile, "grey"};
+  if (tunnels_) {
+    if (const std::optional<ProfileTunnels::Status> status =
+            tunnels_->StatusOf(profile)) {
+      look.tunnel = static_cast<int>(status->state);
+      look.tunnel_text = ProfileTunnels::Describe(*status);
+    }
+  }
+  return look;
 }
 
 std::string App::ProxyRoute(const ProfileId& profile, const std::string& url) {
@@ -1887,16 +1900,147 @@ void App::ProfilesChanged() {
   }
 }
 
-// The profile's proxy and WebRTC policy (017). UI thread.
+// UI thread.
 void App::ApplyNetwork(const ProfileId& profile,
-                       const CefRefPtr<CefRequestContext>& context) {
+                       const CefRefPtr<CefRequestContext>& context,
+                       bool in_use) {
   CEF_REQUIRE_UI_THREAD();
   const std::optional<Settings> settings = profiles_.ProfileSettings(profile);
-  ApplyProfileNetwork(
-      context,
-      ReadProfileProxySettings(settings ? *settings
-                                        : Settings(SettingScope::kProfile)),
-      std::nullopt);
+  const ProfileProxySettings proxy = ReadProfileProxySettings(
+      settings ? *settings : Settings(SettingScope::kProfile));
+  if (!tunnels_) {
+    wchar_t path[MAX_PATH * 4] = {};
+    const DWORD length =
+        GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    tunnels_ = std::make_unique<ProfileTunnels>(
+        *this, std::filesystem::path(std::wstring(path, length)));
+  }
+  const auto state_of = [this, &profile] {
+    const std::optional<ProfileTunnels::Status> status =
+        tunnels_->StatusOf(profile);
+    return status ? static_cast<int>(status->state) : -1;
+  };
+  const int before = state_of();
+  const std::optional<int> ssh_port = tunnels_->Update(
+      profile, proxy, profiles_.global_settings().GetString("network.ssh_path"),
+      in_use);
+  ApplyProfileNetwork(context, proxy, ssh_port);
+  if (state_of() != before) {
+    for (const std::unique_ptr<BrowserWindow>& window : windows_) {
+      window->TunnelsChanged();
+    }
+  }
+}
+
+bool App::ProfileHasTabs(const ProfileId& profile) {
+  for (const std::unique_ptr<BrowserWindow>& window : windows_) {
+    if (window->UsesNetworkOfProfile(profile)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// UI thread.
+void App::TunnelChanged(const ProfileId& profile) {
+  CEF_REQUIRE_UI_THREAD();
+  if (auto it = contexts_.find(profile); it != contexts_.end()) {
+    ApplyNetwork(profile, it->second);  // The port may be new.
+  }
+  const std::optional<ProfileTunnels::Status> status =
+      tunnels_ ? tunnels_->StatusOf(profile) : std::nullopt;
+  for (const std::unique_ptr<BrowserWindow>& window : windows_) {
+    window->TunnelsChanged();
+    if (status && status->state == TunnelState::kConnected) {
+      window->ReloadFailedTabsInProfile(profile);
+    }
+  }
+}
+
+BrowserWindow* App::WindowForProfile(const ProfileId& profile) const {
+  BrowserWindow* front = FrontWindow();
+  if (front && front->TabCountInProfile(profile) > 0) {
+    return front;
+  }
+  for (const std::unique_ptr<BrowserWindow>& window : windows_) {
+    if (window->TabCountInProfile(profile) > 0) {
+      return window.get();
+    }
+  }
+  return front;
+}
+
+// ssh's question, in a dialog on the profile's window. A yes/no question
+// (an unknown host key) gets Connect / Cancel, anything else a password
+// field. Cancel stops the tunnel (ssh would only ask again).
+void App::AskTunnelQuestion(
+    const ProfileId& profile,
+    const std::string& host,
+    const AskpassQuestion& question,
+    std::function<void(std::optional<std::string>)> answer) {
+  CEF_REQUIRE_UI_THREAD();
+  BrowserWindow* window = WindowForProfile(profile);
+  if (!window) {
+    answer(std::nullopt);
+    return;
+  }
+  const std::wstring title = L"SSH tunnel to " + Utf8ToWide(host) + L" for " +
+                             Utf8ToWide(ProfileLook(profile).name);
+  auto finish = [this, profile,
+                 answer = std::move(answer)](std::optional<std::string> text) {
+    const bool cancelled = !text.has_value();
+    answer(std::move(text));
+    if (cancelled && tunnels_) {
+      tunnels_->Disconnect(profile);
+    }
+  };
+  const bool yes_no = question.prompt.find("(yes/no") != std::string::npos;
+  if (yes_no || question.is_confirmation()) {
+    AskChoice(window->hwnd(), title + L"\n\n" + Utf8ToWide(question.prompt),
+              {yes_no ? L"Connect" : L"Allow", L"Cancel"}, 1,
+              [yes_no, finish](std::size_t choice) mutable {
+                if (choice == 0) {
+                  finish(std::string(yes_no ? "yes" : ""));
+                } else {
+                  finish(std::nullopt);
+                }
+              });
+    return;
+  }
+  window->ShowTunnelDialog(TunnelDialog::Kind::kSecret, title,
+                           Utf8ToWide(question.prompt), L"", std::move(finish));
+}
+
+void App::TunnelAction(const ProfileId& profile,
+                       TunnelCommand command,
+                       BrowserWindow& window) {
+  if (!tunnels_) {
+    return;
+  }
+  switch (command) {
+    case TunnelCommand::kConnect:
+      tunnels_->Connect(profile);
+      break;
+    case TunnelCommand::kDisconnect:
+      tunnels_->Disconnect(profile);
+      break;
+    case TunnelCommand::kReconnect:
+      tunnels_->Reconnect(profile);
+      break;
+    case TunnelCommand::kShowLog: {
+      const std::optional<ProfileTunnels::Status> status =
+          tunnels_->StatusOf(profile);
+      std::string log = tunnels_->LogOf(profile);
+      window.ShowTunnelDialog(
+          TunnelDialog::Kind::kLog, L"SSH tunnel log",
+          Utf8ToWide(status ? ProfileTunnels::Describe(*status)
+                            : std::string("SSH tunnel")) +
+              L"\n\nThe output of ssh and Brouk's notes.",
+          Utf8ToWide(log.empty() ? std::string("Nothing yet.") : log),
+          [](std::optional<std::string> /*answer*/) {});
+      break;
+    }
+  }
 }
 
 // Each profile's blocking switch, categories and allowlist, for the
@@ -2137,6 +2281,9 @@ void App::DeleteProfile(const ProfileId& id, DeleteDone done) {
                   passwords_->DeleteProfile(id);
                 }
                 contexts_.erase(id);
+                if (tunnels_) {
+                  tunnels_->Remove(id);
+                }
                 // The web data goes at the next start, when Chromium no
                 // longer uses it.
                 std::optional<Error> error = profiles_.DeleteProfile(id);

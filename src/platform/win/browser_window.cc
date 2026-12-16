@@ -149,6 +149,8 @@ enum MenuCommand : UINT {
   // "Move to another window" (026): a new window, then the windows.
   kFirstMoveTabCommand = 6000,
   kFirstMoveGroupCommand = 6500,
+  // The group menu's SSH tunnel commands (017), in TunnelCommand order.
+  kFirstTunnelCommand = 7000,
 };
 
 // Glyphs of the "Segoe MDL2 Assets" icon font, on Windows 10 and 11.
@@ -2361,6 +2363,51 @@ void BrowserWindow::CloseTabsInProfile(const ProfileId& profile) {
   for (TabId id : ids) {
     CloseTab(id);
   }
+}
+
+bool BrowserWindow::UsesNetworkOfProfile(const ProfileId& profile) const {
+  for (const auto& [id, tab] : tabs_) {
+    if (tab->profile() == profile && !tab->closing() &&
+        !tab->has_deferred_browser()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void BrowserWindow::ReloadFailedTabsInProfile(const ProfileId& profile) {
+  for (const auto& [id, tab] : tabs_) {
+    if (tab->profile() == profile) {
+      tab->ReloadIfLoadFailed();
+    }
+  }
+}
+
+void BrowserWindow::TunnelsChanged() {
+  ModelChanged();
+}
+
+void BrowserWindow::ShowTunnelDialog(TunnelDialog::Kind kind,
+                                     std::wstring title,
+                                     std::wstring message,
+                                     std::wstring log,
+                                     TunnelDialog::Done done) {
+  if (tunnel_dialog_ || closing_) {
+    done(std::nullopt);  // One at a time.
+    return;
+  }
+  tunnel_dialog_ = std::make_unique<TunnelDialog>(
+      window_, kind, std::move(title), std::move(message), std::move(log),
+      [this, done = std::move(done)](std::optional<std::string> answer) {
+        // Deleted from a task: this runs inside the dialog.
+        std::shared_ptr<TunnelDialog> closed(tunnel_dialog_.release());
+        CefPostTask(TID_UI, new FunctionTask([closed] {}));
+        if (!closing_) {
+          FocusActiveTab();
+        }
+        done(std::move(answer));
+      });
+  tunnel_dialog_->Show();
 }
 
 void BrowserWindow::ProfilesChanged() {
@@ -4610,11 +4657,33 @@ void BrowserWindow::ShowGroupMenu(const ProfileId& profile,
   AppendMenuW(menu, MF_POPUP | (targets.empty() ? MF_GRAYED : 0),
               reinterpret_cast<UINT_PTR>(move),
               L"Move group to another window");
+  // The profile's SSH tunnel (017).
+  using Command = BrowserWindowOwner::TunnelCommand;
+  const int tunnel = owner_.ProfileLook(profile).tunnel;
+  if (tunnel >= 0) {
+    const bool running = tunnel == 1 || tunnel == 2;  // Connecting, connected.
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    auto item = [&](Command command, const wchar_t* text) {
+      AppendMenuW(menu, MF_STRING,
+                  kFirstTunnelCommand + static_cast<UINT>(command), text);
+    };
+    if (running) {
+      item(Command::kDisconnect, L"Disconnect SSH tunnel");
+      item(Command::kReconnect, L"Reconnect SSH tunnel");
+    } else {
+      item(Command::kConnect, L"Connect SSH tunnel");
+    }
+    item(Command::kShowLog, L"Show SSH tunnel log");
+  }
   const UINT command = static_cast<UINT>(TrackPopupMenuEx(
       menu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY,
       screen_point.x, screen_point.y, window_, nullptr));
   DestroyMenu(menu);  // With its submenu.
-  if (command) {
+  if (command >= kFirstTunnelCommand &&
+      command <= kFirstTunnelCommand + static_cast<UINT>(Command::kShowLog)) {
+    owner_.TunnelAction(
+        profile, static_cast<Command>(command - kFirstTunnelCommand), *this);
+  } else if (command) {
     MoveTabsByMenu(TabIdsInProfile(profile), command, kFirstMoveGroupCommand,
                    targets);
   }

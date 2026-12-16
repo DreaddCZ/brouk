@@ -22,8 +22,10 @@
 #include "cef/history_service.h"
 #include "cef/password_manager.h"
 #include "cef/profile_manager_handler.h"
+#include "cef/profile_tunnels.h"
 #include "cef/settings_handler.h"
 #include "cef/task_manager_handler.h"
+#include "core/askpass.h"
 #include "core/closed_tabs.h"
 #include "core/data_folder_import.h"
 #include "core/download_paths.h"
@@ -50,7 +52,8 @@ namespace brouk::win {
 class App final : public BrowserWindowOwner,
                   public ProfileManagerDelegate,
                   public SettingsPageDelegate,
-                  public LinkRoutingHost {
+                  public LinkRoutingHost,
+                  public ProfileTunnelsDelegate {
  public:
   App();
   App(const App&) = delete;
@@ -134,6 +137,17 @@ class App final : public BrowserWindowOwner,
       const ProfileId& profile) override;
   ProfileId DefaultProfile() override;
   TabStrip::GroupLook ProfileLook(const ProfileId& profile) override;
+  void TunnelAction(const ProfileId& profile,
+                    TunnelCommand command,
+                    BrowserWindow& window) override;
+  // ProfileTunnelsDelegate (017):
+  bool ProfileHasTabs(const ProfileId& profile) override;
+  void TunnelChanged(const ProfileId& profile) override;
+  void AskTunnelQuestion(
+      const ProfileId& profile,
+      const std::string& host,
+      const AskpassQuestion& question,
+      std::function<void(std::optional<std::string>)> answer) override;
   std::string ProxyRoute(const ProfileId& profile,
                          const std::string& url) override;
   TabClientDelegate::SearchEngine SearchEngine() override;
@@ -312,8 +326,14 @@ class App final : public BrowserWindowOwner,
   // Ad blocking (007): the lists and category sets in use, and each
   // profile's policy, from the settings.
   void ConfigureAdblock();
+  // The profile's proxy and WebRTC policy (017); `in_use`: it is about to
+  // load something, so its SSH tunnel starts.
   void ApplyNetwork(const ProfileId& profile,
-                    const CefRefPtr<CefRequestContext>& context);
+                    const CefRefPtr<CefRequestContext>& context,
+                    bool in_use = false);
+  // The window to ask in about a profile: the front one if it shows the
+  // profile, else one that does, else the front one.
+  BrowserWindow* WindowForProfile(const ProfileId& profile) const;
   void UpdateAdblockPolicies();
   // Profile export (005) with `passwords` (the encrypted section, or none):
   // asks where to save and writes the file.
@@ -342,6 +362,8 @@ class App final : public BrowserWindowOwner,
   std::unique_ptr<DebugLoggingSwitch> debug_logging_;
   // One per profile, made when its first tab opens.
   std::map<ProfileId, CefRefPtr<CefRequestContext>> contexts_;
+  // SSH tunnels of profiles (017); stops every ssh when it goes.
+  std::unique_ptr<ProfileTunnels> tunnels_;
   CefRefPtr<CefRequestContext> internal_context_;
   std::unique_ptr<InternalPageWindow> help_window_;
   std::unique_ptr<InternalPageWindow> profiles_window_;
