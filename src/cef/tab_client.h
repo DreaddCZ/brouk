@@ -14,6 +14,7 @@
 #include "cef/download_service.h"
 #include "cef/network_counter.h"
 #include "cef/password_tab.h"
+#include "cef/proxy_login_service.h"
 #include "core/dialog_spam_guard.h"
 #include "core/permissions.h"
 #include "core/screen_share.h"
@@ -151,6 +152,11 @@ class TabClientDelegate : public PasswordTabDelegate,
   // `error_code` is display text such as "Error code: SIGSEGV", or empty.
   virtual void OnRendererGone(RendererGoneReason reason,
                               const std::string& error_code) = 0;
+  // The page could not load because the profile's proxy or SSH tunnel
+  // cannot be reached (017): the platform shows Brouk's page for it over
+  // Chromium's, if the profile has a proxy of its own for `url`. Cleared
+  // when a load ends and TabClient::proxy_failed() is false.
+  virtual void OnProxyConnectionFailed(const std::string& url) = 0;
   // The page stopped responding: ask the user to wait or exit the page.
   virtual void OnRendererUnresponsive(UnresponsiveDone done) = 0;
   // The page responds again: remove the question.
@@ -276,9 +282,21 @@ class TabClient : public CefClient,
   // The password manager for the tab's profile (008), set before its
   // browser is created. `manager` outlives every browser. UI thread.
   void SetPasswords(PasswordManager* manager, const ProfileId& profile);
+  // Saved proxy sign-ins (017) for the tab's profile, set before its
+  // browser is created. UI thread.
+  void SetProxyLogins(std::shared_ptr<ProxyLoginService> service,
+                      const ProfileId& profile) {
+    proxy_logins_ = std::move(service);
+    proxy_logins_profile_ = profile;
+  }
   // Whether the main frame shows an error page instead of its page (e.g.
   // the SSH tunnel was not up yet, 017). UI thread.
   bool main_load_failed() const { return main_load_failed_; }
+  // Whether the last failure was the profile's proxy (017). Chromium
+  // reloads its error page by itself after a while, without a new error
+  // when that fails too: Brouk's page then stays until a load ends without
+  // this. UI thread.
+  bool proxy_failed() const { return proxy_failed_; }
   // The key icon in the address bar was clicked. UI thread.
   void OnPasswordKeyIconClicked();
   // The tab is back in front: a save prompt that waited shows. UI thread.
@@ -471,7 +489,8 @@ class TabClient : public CefClient,
       CefRefPtr<CefUnresponsiveProcessCallback> callback) override;
   void OnRenderProcessResponsive(CefRefPtr<CefBrowser> browser) override;
   // HTTP authentication (012, 008): Brouk's sign-in dialog, with the
-  // password manager for sites (not for proxies). IO thread.
+  // password manager for sites; proxies' logins can be saved in the OS
+  // credential store instead (017). IO thread.
   bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
                           const CefString& origin_url,
                           bool isProxy,
@@ -490,11 +509,16 @@ class TabClient : public CefClient,
       bool& disable_default_handling) override;
 
  private:
-  // The sign-in dialog for GetAuthCredentials. UI thread.
+  // A site's sign-in dialog for GetAuthCredentials. UI thread.
   void AskAuthCredentials(const std::string& origin_url,
-                          bool proxy,
                           const std::string& realm,
                           const CefRefPtr<CefAuthCallback>& callback);
+  // A proxy's sign-in (017): the dialog, filled from the login saved for
+  // `proxy` (ProxyLoginKey) and offering to remember it. UI thread.
+  void AskProxyCredentials(const std::string& title,
+                           const std::string& proxy,
+                           const std::string& realm,
+                           HttpAuthDone done);
   void AddAutofillMenu(const CefRefPtr<CefContextMenuParams>& params,
                        const CefRefPtr<CefMenuModel>& model);
   void HandleAdblockMessage(const CefRefPtr<CefBrowser>& browser,
@@ -502,8 +526,10 @@ class TabClient : public CefClient,
                             const std::string& name,
                             const CefRefPtr<CefListValue>& args);
 
-  std::shared_ptr<PasswordTab> passwords_;  // UI thread.
-  DownloadService* downloads_ = nullptr;    // UI thread.
+  std::shared_ptr<PasswordTab> passwords_;           // UI thread.
+  std::shared_ptr<ProxyLoginService> proxy_logins_;  // UI thread.
+  ProfileId proxy_logins_profile_;
+  DownloadService* downloads_ = nullptr;  // UI thread.
   ProfileId downloads_profile_;
   // Automatic downloads (014): downloads the page started since it loaded,
   // the last navigation the user started (its downloads are always
@@ -565,6 +591,7 @@ class TabClient : public CefClient,
   // main frame's current load failed (an error page). UI thread.
   bool loading_ = false;
   bool main_load_failed_ = false;
+  bool proxy_failed_ = false;
   // The main frame's last navigation (whether the user started it, and
   // when) and when its page before finished loading, to tell pages that
   // forwarded by themselves (013). Steady-clock milliseconds; UI thread.

@@ -55,6 +55,7 @@
 #include "cef/profile_manager_handler.h"
 #include "cef/profile_network.h"
 #include "cef/profile_tunnels.h"
+#include "cef/proxy_login_service.h"
 #include "cef/settings_handler.h"
 #include "cef/static_page_handler.h"
 #include "cef/task_manager_handler.h"
@@ -1127,6 +1128,8 @@ class AppTunnels final : public ProfileTunnelsDelegate {
   // destroyed (stopping every ssh) first.
   std::unique_ptr<brouk::AppTunnels> _tunnelsDelegate;
   std::unique_ptr<brouk::ProfileTunnels> _tunnels;
+  // Saved proxy sign-ins (017); shared with the tabs' clients.
+  std::shared_ptr<brouk::ProxyLoginService> _proxyLogins;
   BOOL _profilesLoaded;
   BRSettingsWatcher* _settingsWatcher;
   int _remoteDebuggingPort;  // 0: off.
@@ -1266,6 +1269,9 @@ class AppTunnels final : public ProfileTunnelsDelegate {
     return !settings || settings->GetBool("passwords.offer_to_save");
   });
   [self setUpBitwarden];
+  _proxyLogins = std::make_shared<brouk::ProxyLoginService>(
+      brouk::mac::CreateDevKeychainIfRequested()
+          ?: brouk::mac::CreateKeychain(brouk::mac::KeychainServiceName()));
   _autofill = std::make_unique<brouk::AutofillManager>(
       std::filesystem::path(brouk::mac::AppDataDirectory().UTF8String) /
           "autofill.db",
@@ -1915,6 +1921,7 @@ class AppTunnels final : public ProfileTunnelsDelegate {
   _adblock.reset();
   _downloads.reset();  // Before the history it records into.
   _passwords.reset();  // Finishes queued work, closes the databases.
+  _proxyLogins.reset();
   _autofill.reset();
   [_favicons detach];
   _history.reset();  // Finishes queued history work, closes the databases.
@@ -2339,6 +2346,27 @@ class AppTunnels final : public ProfileTunnelsDelegate {
       [controller reloadFailedTabsInProfile:profile];
     }
   }
+}
+
+- (std::shared_ptr<brouk::ProxyLoginService>)proxyLoginService {
+  return _proxyLogins;
+}
+
+- (std::optional<brouk::ProxyErrorPage>)
+    proxyErrorPageForProfile:(const brouk::ProfileId&)profile
+                         url:(const std::string&)url {
+  std::optional<brouk::Settings> settings = _profiles->ProfileSettings(profile);
+  if (!settings) {
+    return std::nullopt;
+  }
+  std::optional<brouk::ProfileTunnels::Status> status =
+      _tunnels ? _tunnels->StatusOf(profile) : std::nullopt;
+  std::optional<brouk::TunnelSummary> tunnel;
+  if (status) {
+    tunnel = brouk::TunnelSummary{status->state, status->problem};
+  }
+  return brouk::DescribeProxyError(brouk::ReadProfileProxySettings(*settings),
+                                   url, tunnel);
 }
 
 - (NSInteger)tunnelStateOfProfile:(const brouk::ProfileId&)profile {
@@ -4142,6 +4170,9 @@ static void FolderSize(NSString* path, void (^done)(std::int64_t bytes)) {
     }
     if (strongSelf->_passwords) {
       strongSelf->_passwords->DeleteProfile(target);
+    }
+    if (strongSelf->_proxyLogins) {
+      strongSelf->_proxyLogins->ForgetProfile(target);
     }
     strongSelf->_closedTabs.RemoveProfile(target);
     strongSelf->_recentPages.erase(target);

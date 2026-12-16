@@ -73,7 +73,8 @@ void PasswordTab::OnAuthRequest(const std::string& origin_url,
   std::optional<std::string> web_origin = WebOriginOf(origin_url);
   if (!web_origin) {
     // Not a web origin: the dialog without saved logins.
-    delegate_->ShowHttpAuthDialog({origin_url, realm, {}, {}}, std::move(done));
+    delegate_->ShowHttpAuthDialog({origin_url, realm, {}, {}, false, false},
+                                  std::move(done));
     return;
   }
   std::string origin = std::move(*web_origin);
@@ -93,7 +94,7 @@ void PasswordTab::OnAuthRequest(const std::string& origin_url,
           done(std::nullopt);
           return;
         }
-        HttpAuthDialog dialog{origin, realm, {}, {}};
+        HttpAuthDialog dialog{origin, realm, {}, {}, false, false};
         if (refused) {
           dialog.username = *refused;
         } else if (!lookup.error && !lookup.locked) {
