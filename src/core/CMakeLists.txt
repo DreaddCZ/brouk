@@ -4,6 +4,8 @@ include(BroukSqlite)
 include(BroukSodium)
 
 set(BROUK_CORE_SOURCES
+  askpass.cc
+  askpass.h
   adblock_engine.cc
   adblock_engine.h
   adblock_lists.cc
@@ -86,6 +88,8 @@ set(BROUK_CORE_SOURCES
   link_routing_rules.h
   link_unwrap.cc
   link_unwrap.h
+  local_net.cc
+  local_net.h
   log.cc
   log.h
   log_file.cc
@@ -150,6 +154,8 @@ set(BROUK_CORE_SOURCES
   site_permission_names.cc
   site_permission_names.h
   sqlite_db.cc
+  ssh_tunnel.cc
+  ssh_tunnel.h
   sqlite_db.h
   tab_environment.cc
   tab_environment.h
@@ -209,6 +215,11 @@ target_link_libraries(brouk_core PUBLIC brouk_adblock_rs)
 target_link_libraries(brouk_core_testing PRIVATE brouk_yaml_cpp_testing
   brouk_sqlite_testing brouk_sodium_testing)
 target_link_libraries(brouk_core_testing PUBLIC brouk_adblock_rs)
+if(WIN32)
+  # Sockets of the SSH tunnel (local_net.cc, 017).
+  target_link_libraries(brouk_core PUBLIC ws2_32)
+  target_link_libraries(brouk_core_testing PUBLIC ws2_32)
+endif()
 
 foreach(target brouk_core brouk_core_testing)
   target_include_directories(${target} PUBLIC

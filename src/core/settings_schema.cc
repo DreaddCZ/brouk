@@ -42,6 +42,8 @@ constexpr std::string_view kRemoteDebuggingDescription =
     "their sign-ins.";
 constexpr std::string_view kOtherSpaceLabel =
     "When the chosen window is on another desktop";
+constexpr std::string_view kSshPathDescription =
+    "For SSH tunnels of profiles. Empty: the OpenSSH client of Windows.";
 constexpr std::string_view kSwitchSpaceLabel = "Switch to that desktop";
 #else
 constexpr std::string_view kSameAsSystem = "Same as macOS";
@@ -65,6 +67,8 @@ constexpr std::string_view kRemoteDebuggingDescription =
     "their sign-ins.";
 constexpr std::string_view kOtherSpaceLabel =
     "When the chosen window is on another Space";
+constexpr std::string_view kSshPathDescription =
+    "For SSH tunnels of profiles. Empty: /usr/bin/ssh.";
 constexpr std::string_view kSwitchSpaceLabel = "Switch to that Space";
 #endif
 
@@ -130,12 +134,21 @@ constexpr std::array<std::string_view, 3> kUpdateModeLabels = {
     "Download and install automatically", "Ask before downloading",
     "Do not check automatically"};
 
-constexpr std::array<std::string_view, 5> kProxyModes = {
-    "system", "direct", "auto_detect", "manual", "pac"};
-constexpr std::array<std::string_view, 5> kProxyModeLabels = {
-    "Use system proxy settings", "No proxy",
-    "Auto-detect proxy settings for this network", "Manual proxy configuration",
-    "Automatic proxy configuration URL"};
+constexpr std::array<std::string_view, 6> kProxyModes = {
+    "system", "direct", "auto_detect", "manual", "pac", "ssh"};
+constexpr std::array<std::string_view, 6> kProxyModeLabels = {
+    "Use system proxy settings",
+    "No proxy",
+    "Auto-detect proxy settings for this network",
+    "Manual proxy configuration",
+    "Automatic proxy configuration URL",
+    "SSH tunnel"};
+
+constexpr std::array<std::string_view, 3> kSshStops = {"when_unused", "idle",
+                                                       "at_quit"};
+constexpr std::array<std::string_view, 3> kSshStopLabels = {
+    "When the profile's last tab closes",
+    "After some minutes without tabs of the profile", "When Brouk quits"};
 
 constexpr std::array<std::string_view, 5> kTaskRefresh = {"0.5s", "1s", "2s",
                                                           "5s", "10s"};
@@ -143,7 +156,7 @@ constexpr std::array<std::string_view, 5> kTaskRefreshLabels = {
     "Every half second", "Every second", "Every 2 seconds", "Every 5 seconds",
     "Every 10 seconds"};
 
-constexpr std::array<SettingDef, 72> kSettings = {{
+constexpr std::array<SettingDef, 78> kSettings = {{
     // Global.
     {.key = "appearance.theme",
      .scope = SettingScope::kGlobal,
@@ -511,6 +524,14 @@ constexpr std::array<SettingDef, 72> kSettings = {{
      .requires_restart = true,
      .section = "Developer tools",
      .label = "Remote debugging port"},
+    {.key = "network.ssh_path",
+     .scope = SettingScope::kGlobal,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .max_length = 1024,
+     .section = "Network",
+     .label = "ssh program",
+     .description = kSshPathDescription},
     {.key = "profiles.default",
      .scope = SettingScope::kGlobal,
      .type = SettingDef::Type::kString,
@@ -770,6 +791,53 @@ constexpr std::array<SettingDef, 72> kSettings = {{
      .description = "A PAC file, e.g. https://example.com/proxy.pac or "
                     "file:///Users/me/proxy.pac. If it cannot be loaded, "
                     "pages do not load."},
+    {.key = "network.proxy.ssh_host",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kSshHost,
+     .max_length = 255,
+     .section = "Network",
+     .label = "SSH host",
+     .description = "user@host, or a Host from your SSH config. Brouk runs "
+                    "ssh -D with your SSH config, keys and agent."},
+    {.key = "network.proxy.ssh_port",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kInteger,
+     .default_value = "0",
+     .min_value = 0,
+     .max_value = 65535,
+     .section = "Network",
+     .label = "SSH port",
+     .description = "0: from your SSH config, or 22."},
+    {.key = "network.proxy.ssh_options",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kString,
+     .default_value = "",
+     .format = SettingDef::Format::kSshOptions,
+     .max_length = 1024,
+     .section = "Network",
+     .label = "More ssh options",
+     .description = "Optional, e.g. -J me@bastion.example.com -i "
+                    "~/.ssh/client_a. Options that run commands are not "
+                    "allowed; put them in your SSH config."},
+    {.key = "network.proxy.ssh_stop",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kChoice,
+     .default_value = "when_unused",
+     .choices = kSshStops,
+     .choice_labels = kSshStopLabels,
+     .section = "Network",
+     .label = "Stop the tunnel",
+     .description = "It starts when the profile first needs the network."},
+    {.key = "network.proxy.ssh_idle_minutes",
+     .scope = SettingScope::kProfile,
+     .type = SettingDef::Type::kInteger,
+     .default_value = "10",
+     .min_value = 1,
+     .max_value = 1440,
+     .section = "Network",
+     .label = "Minutes without tabs before the tunnel stops"},
     {.key = "network.proxy.bypass",
      .scope = SettingScope::kProfile,
      .type = SettingDef::Type::kString,

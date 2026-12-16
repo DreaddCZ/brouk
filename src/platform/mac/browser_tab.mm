@@ -710,6 +710,13 @@ class TabInternalPageBridge : public InternalPageDelegate {
   }
 }
 
+- (void)reloadIfLoadFailed {
+  if (_browser && _client && _client->main_load_failed() &&
+      !_browser->IsLoading()) {
+    _browser->Reload();
+  }
+}
+
 - (void)reloadIgnoringCache {
   [self setPaused:NO];
   if (_browser) {

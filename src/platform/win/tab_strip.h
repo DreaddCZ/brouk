@@ -52,6 +52,10 @@ class TabStrip {
   struct GroupLook {
     std::string name;
     std::string color;
+    // The profile's SSH tunnel (017): a brouk::TunnelState as int, -1
+    // without one, and its description for the tooltip.
+    int tunnel = -1;
+    std::string tunnel_text;
   };
   using LookOf = std::function<GroupLook(const ProfileId& profile)>;
 
@@ -137,6 +141,8 @@ class TabStrip {
     std::size_t count = 0;
     bool collapsed = false;       // By the user.
     bool auto_collapsed = false;  // For lack of room.
+    int tunnel = -1;              // See GroupLook.
+    std::wstring tunnel_text;
     RECT label = {};
     RECT plus = {};
     RECT line = {};  // Under the group's tabs; empty if none are shown.

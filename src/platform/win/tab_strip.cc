@@ -26,6 +26,9 @@ constexpr int kLabelGap = 4;
 constexpr int kGroupGap = 8;
 constexpr int kMaxLabelWidth = 160;
 constexpr int kLabelHeight = 20;
+// Room for the SSH tunnel dot before a group's name (017).
+constexpr int kTunnelDotSpace = 11;
+constexpr int kTunnelDotSize = 7;
 constexpr int kGroupLineHeight = 2;
 // Empty title bar always left for dragging the window.
 constexpr int kMinDragWidth = 48;
@@ -170,14 +173,17 @@ void TabStrip::Layout(const RECT& bounds,
     geometry.color = group_look.color;
     geometry.count = group.count;
     geometry.collapsed = group.collapsed;
+    geometry.tunnel = group_look.tunnel;
+    geometry.tunnel_text = Utf8ToWide(group_look.tunnel_text);
     const std::wstring text =
         group.count > 0 ? geometry.name + L"  " + std::to_wstring(group.count)
                         : geometry.name;
     SIZE size = {};
     GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()),
                           &size);
-    const int width =
-        std::min(static_cast<int>(size.cx) + Scale(16), Scale(kMaxLabelWidth));
+    const int dot = geometry.tunnel >= 0 ? Scale(kTunnelDotSpace) : 0;
+    const int width = std::min(static_cast<int>(size.cx) + Scale(16) + dot,
+                               Scale(kMaxLabelWidth));
     geometry.label = {0, 0, width, 0};
     groups_.push_back(geometry);
   }
@@ -273,9 +279,13 @@ std::wstring TabStrip::ToolTip(const Hit& hit) const {
       const std::wstring action = group.auto_collapsed ? L"show its tabs"
                                   : group.collapsed    ? L"expand"
                                                        : L"collapse";
-      return group.name + L": " + std::to_wstring(group.count) +
-             (group.count == 1 ? L" tab" : L" tabs") + L". Click to " + action +
-             L".";
+      std::wstring tip = group.name + L": " + std::to_wstring(group.count) +
+                         (group.count == 1 ? L" tab" : L" tabs") +
+                         L". Click to " + action + L".";
+      if (group.tunnel >= 0 && !group.tunnel_text.empty()) {
+        tip += L" " + group.tunnel_text;
+      }
+      return tip;
     }
   }
   return {};
@@ -626,6 +636,33 @@ void TabStrip::PaintGroup(HDC dc,
                       : group.name;
   RECT text_area = group.label;
   InflateRect(&text_area, -Scale(6), 0);
+  if (group.tunnel >= 0) {
+    // The tunnel's state as a dot before the name: green connected, orange
+    // connecting, red failed, hollow disconnected (as on macOS).
+    const int size = Scale(kTunnelDotSize);
+    const int left = group.label.left + Scale(7);
+    const int top = (group.label.top + group.label.bottom - size) / 2;
+    const COLORREF outline =
+        collapsed ? theme.text : ProfileText(group.color, state.dark);
+    COLORREF fill = collapsed ? Blend(color, frame, 0.15) : color;
+    switch (group.tunnel) {
+      case 1:  // Connecting.
+        fill = RGB(0xE0, 0x8A, 0x00);
+        break;
+      case 2:  // Connected.
+        fill = RGB(0x2E, 0xA0, 0x43);
+        break;
+      case 3:  // Failed.
+        fill = RGB(0xD1, 0x34, 0x38);
+        break;
+      default:
+        break;
+    }
+    SetDCPenColor(dc, outline);
+    SetDCBrushColor(dc, fill);
+    Ellipse(dc, left, top, left + size, top + size);
+    text_area.left += Scale(kTunnelDotSpace);
+  }
   HGDIOBJ previous = SelectObject(dc, label_font_);
   SetTextColor(dc,
                collapsed ? theme.text : ProfileText(group.color, state.dark));

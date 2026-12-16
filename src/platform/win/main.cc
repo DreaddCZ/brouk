@@ -7,6 +7,7 @@
 
 #include <shellapi.h>
 
+#include <algorithm>
 #include <cwchar>
 #include <optional>
 #include <string>
@@ -14,6 +15,7 @@
 #include "brouk/app_info.h"
 #include "brouk/build_info.h"
 #include "cef/browser_app.h"
+#include "core/askpass.h"
 #include "include/cef_app.h"
 #include "include/cef_sandbox_win.h"
 #include "platform/win/app.h"
@@ -73,6 +75,32 @@ std::optional<int> RunInstallerCommandIfAsked() {
   return exit_code;
 }
 
+// Started by ssh to ask for a passphrase of a profile's SSH tunnel (017):
+// asks the running Brouk and writes the answer to the output ssh reads.
+std::optional<int> RunAskpassIfAsked() {
+  int argc = 0;
+  LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  std::optional<int> exit_code;
+  if (argv && brouk::IsAskpassInvocation(argc)) {
+    std::string answer;
+    exit_code =
+        brouk::RunAskpassClient(brouk::win::WideToUtf8(argv[1]), answer);
+    if (*exit_code == 0) {
+      answer += '\n';
+      HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+      DWORD written = 0;
+      if (out == nullptr || out == INVALID_HANDLE_VALUE ||
+          !WriteFile(out, answer.data(), static_cast<DWORD>(answer.size()),
+                     &written, nullptr)) {
+        exit_code = 1;
+      }
+    }
+    SecureZeroMemory(answer.data(), answer.size());
+  }
+  LocalFree(argv);
+  return exit_code;
+}
+
 }  // namespace
 
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,
@@ -80,6 +108,9 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance,
                                     int /*show*/,
                                     void* sandbox_info,
                                     cef_version_info_t* /*version_info*/) {
+  if (const std::optional<int> exit_code = RunAskpassIfAsked()) {
+    return *exit_code;
+  }
   if (PrintVersionIfAsked()) {
     return 0;
   }

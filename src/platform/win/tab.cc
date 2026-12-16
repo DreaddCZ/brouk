@@ -413,6 +413,13 @@ void Tab::GoForward() {
   }
 }
 
+void Tab::ReloadIfLoadFailed() {
+  if (browser_ && client_ && client_->main_load_failed() &&
+      !browser_->IsLoading()) {
+    browser_->Reload();
+  }
+}
+
 void Tab::Reload() {
   SetPaused(false);
   if (browser_) {

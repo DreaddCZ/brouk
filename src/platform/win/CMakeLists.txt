@@ -106,6 +106,8 @@ add_library(brouk_app SHARED
   tab_strip.h
   theme.cc
   theme.h
+  tunnel_dialog.cc
+  tunnel_dialog.h
   undo_notice.cc
   undo_notice.h
   updater.cc

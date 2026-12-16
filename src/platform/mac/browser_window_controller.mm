@@ -1105,6 +1105,8 @@ NSButton* ToolbarButton(NSString* symbol,
     item.profileId = @(group.profile.c_str());
     item.name = @(info.name.c_str());
     item.colorName = @(info.color.c_str());
+    item.tunnelState = [_owner tunnelStateOfProfile:group.profile];
+    item.tunnelText = [_owner tunnelDescriptionOfProfile:group.profile];
     item.collapsed = group.collapsed;
     item.startIndex = group.start;
     item.pinnedCount = group.pinned_count;
@@ -1238,6 +1240,27 @@ NSButton* ToolbarButton(NSString* symbol,
     count += tab.profileId == profile ? 1 : 0;
   }
   return count;
+}
+
+- (BOOL)usesNetworkOfProfile:(const brouk::ProfileId&)profile {
+  for (BRTab* tab in _tabs.allValues) {
+    if (tab.profileId == profile && !tab.isClosing && !tab.hasDeferredBrowser) {
+      return YES;
+    }
+  }
+  return NO;
+}
+
+- (void)reloadFailedTabsInProfile:(const brouk::ProfileId&)profile {
+  for (BRTab* tab in _tabs.allValues) {
+    if (tab.profileId == profile) {
+      [tab reloadIfLoadFailed];
+    }
+  }
+}
+
+- (void)tunnelsChanged {
+  [self modelDidChange];
 }
 
 - (void)closeTabsInProfile:(const brouk::ProfileId&)profile {
@@ -2090,6 +2113,13 @@ NSButton* ToolbarButton(NSString* symbol,
     [choices addObject:choice];
   }
   return choices;
+}
+
+- (void)tabStripDidChooseTunnelAction:(BRTunnelAction)action
+                              profile:(NSString*)profileId {
+  [_owner tunnelAction:action
+               profile:brouk::ProfileId(profileId.UTF8String ?: "")
+                window:self];
 }
 
 - (void)tabStripDidMoveTabs:(const std::vector<brouk::TabId>&)tabIds

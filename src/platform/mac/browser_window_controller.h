@@ -67,6 +67,14 @@ NS_ASSUME_NONNULL_BEGIN
 // profile (017); empty without a proxy of the profile's own.
 - (std::string)proxyRouteForProfile:(const brouk::ProfileId&)profile
                                 url:(const std::string&)url;
+// The profile's SSH tunnel (017): a BRTunnelState (None without one) and
+// its description; and the group menu's tunnel commands.
+- (NSInteger)tunnelStateOfProfile:(const brouk::ProfileId&)profile;
+- (nullable NSString*)tunnelDescriptionOfProfile:
+    (const brouk::ProfileId&)profile;
+- (void)tunnelAction:(NSInteger)action
+             profile:(const brouk::ProfileId&)profile
+              window:(BRBrowserWindowController*)controller;
 - (void)browserWindowDidCreateBrowser;
 - (void)browserWindowDidCloseBrowser;
 - (void)browserWindowWillClose:(BRBrowserWindowController*)controller;
@@ -240,6 +248,13 @@ NS_ASSUME_NONNULL_BEGIN
 // one brings the window to the front and switches to the tab.
 - (NSArray<BRPaletteEntry*>*)paletteTabEntries;
 - (void)closeTabsInProfile:(const brouk::ProfileId&)profile;
+// Whether a tab of the profile is open here with a page (not closing, not
+// a restored tab waiting to be shown): it may use the network (017).
+- (BOOL)usesNetworkOfProfile:(const brouk::ProfileId&)profile;
+// The profile's SSH tunnel connected: reload its tabs showing an error page.
+- (void)reloadFailedTabsInProfile:(const brouk::ProfileId&)profile;
+// The profile's SSH tunnel changed: redraw the group labels.
+- (void)tunnelsChanged;
 
 // Moving tabs between windows (026).
 // Takes tabs out of this window without closing them (in strip order;

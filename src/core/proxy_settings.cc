@@ -511,6 +511,19 @@ ProfileProxySettings ReadProfileProxySettings(const Settings& settings) {
   out.pac_url = settings.GetString("network.proxy.pac_url");
   out.bypass = ParseProxyBypassList(settings.GetString("network.proxy.bypass"))
                    .value_or(std::vector<std::string>{});
+  out.ssh_host = settings.GetString("network.proxy.ssh_host");
+  out.ssh_port = static_cast<int>(settings.GetInt("network.proxy.ssh_port"));
+  Result<std::vector<std::string>> options =
+      ParseSshOptions(settings.GetString("network.proxy.ssh_options"));
+  if (options) {
+    out.ssh_options = std::move(options).value();
+  }
+  const std::string& stop = settings.GetString("network.proxy.ssh_stop");
+  out.ssh_stop = stop == "idle"      ? SshStop::kIdle
+                 : stop == "at_quit" ? SshStop::kAtQuit
+                                     : SshStop::kWhenUnused;
+  out.ssh_idle_minutes =
+      static_cast<int>(settings.GetInt("network.proxy.ssh_idle_minutes"));
   out.webrtc_proxy_only = settings.GetBool("network.webrtc_proxy_only");
   return out;
 }

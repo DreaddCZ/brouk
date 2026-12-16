@@ -30,7 +30,28 @@ NS_ASSUME_NONNULL_BEGIN
 // Its first `pinnedCount` tabs are pinned.
 @property(nonatomic) NSUInteger pinnedCount;
 @property(nonatomic, copy) NSArray<BRTab*>* tabs;
+// The profile's SSH tunnel (017): one of BRTunnelState, or
+// BRTunnelStateNone, with its description for the tooltip.
+@property(nonatomic) NSInteger tunnelState;
+@property(nonatomic, copy, nullable) NSString* tunnelText;
 @end
+
+// Mirrors brouk::TunnelState; None: the profile has no SSH tunnel.
+typedef NS_ENUM(NSInteger, BRTunnelState) {
+  BRTunnelStateNone = -1,
+  BRTunnelStateStopped = 0,
+  BRTunnelStateConnecting = 1,
+  BRTunnelStateConnected = 2,
+  BRTunnelStateFailed = 3,
+};
+
+// What the group menu does with a profile's SSH tunnel (017).
+typedef NS_ENUM(NSInteger, BRTunnelAction) {
+  BRTunnelActionConnect,
+  BRTunnelActionDisconnect,
+  BRTunnelActionReconnect,
+  BRTunnelActionShowLog,
+};
 
 // Where tabs dropped on the strip go (026).
 @interface BRTabDropPlace : NSObject
@@ -89,6 +110,9 @@ NS_ASSUME_NONNULL_BEGIN
 // The other browser windows, and "Move … to Another Window": windowId 0 is
 // a new window.
 - (NSArray<BRWindowChoice*>*)tabStripOtherWindows;
+// From the group menu of a profile with an SSH tunnel (017).
+- (void)tabStripDidChooseTunnelAction:(BRTunnelAction)action
+                              profile:(NSString*)profileId;
 - (void)tabStripDidMoveTabs:(const std::vector<brouk::TabId>&)tabIds
                    toWindow:(std::int64_t)windowId;
 @end
