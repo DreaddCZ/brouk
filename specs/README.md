@@ -41,7 +41,7 @@ Priority: `P1` (must have) · `P2` (should have) · `P3` (nice to have)
 | 014 | [Downloads](014-downloads.md) | done | P2 |
 | 015 | [Session restore](015-session-restore.md) | done | P1 |
 | 016 | [Help](016-help.md) | done | P2 |
-| 017 | [Proxy per profile](017-profile-proxy.md) | in-progress — proxy modes (PR 1 of 3); next: SSH tunnel, own error page and saved proxy sign-ins | P2 |
+| 017 | [Proxy per profile](017-profile-proxy.md) | in-progress — proxy modes (PR 1 of 3), SSH tunnel (PR 2 of 3); next: own error page and saved proxy sign-ins | P2 |
 | 018 | [Feedback and issue reporting](018-feedback.md) | draft | P2 |
 | 019 | [Release pipeline and automatic updates](019-release-pipeline.md) | done — in use since 0.1.0 | P2 |
 | 020 | [Task manager](020-task-manager.md) | done | P2 |

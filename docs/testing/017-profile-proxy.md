@@ -34,3 +34,19 @@ Use two profiles, "Proxy" and "Plain", in the same window. "What is my IP" means
 16. Download a file in the Proxy profile. Expected: the proxy's log shows the download (or it fails when the proxy is stopped). (AC 17)
 17. Change the proxy of a profile in `profiles/<id>/settings.yaml` with an editor while Brouk runs. Expected: the next page load uses the new setting; no restart needed.
 18. Profile manager → export the Proxy profile. Expected: the export contains the `network:` settings. (AC 18)
+
+## Part 2: SSH tunnel
+
+Set up an SSH host you can reach (e.g. a test server, or `sshd` in a local container), with a key with a passphrase and one without.
+
+19. Settings → Network → profile "Tunnel": choose **SSH tunnel**. Expected: SSH host, SSH port, More ssh options, Stop the tunnel, No proxy for and WebRTC appear; "Minutes without tabs" appears only for "After some minutes without tabs". `ProxyCommand=x` in More ssh options is refused with an error. (AC 1)
+20. Set the host (and port), remove the host from `~/.ssh/known_hosts` first. Open a site in the Tunnel profile. Expected: a dialog on the window asks whether to trust the host, with its fingerprint; **Connect**. With a passphrase key: a second dialog asks for the passphrase (hidden typing). The page loads once connected; the group label's dot turns green. (AC 9, 10)
+21. "What is my IP" in Tunnel shows the SSH host's address; a Plain tab beside it your own. The site info says "Through SSH tunnel <host>". (AC 9, 16)
+22. Hover the Tunnel label: "SSH tunnel to <host>: connected just now" (later "for N min"). Right-click it: Disconnect, Reconnect, Show SSH tunnel log. **Show SSH tunnel log** shows ssh's output; **Copy** copies it. (AC 16)
+23. **Disconnect**: the dot becomes hollow; reloading the page shows an error, nothing loads directly. **Connect**: it connects again (the passphrase is asked again unless your agent has the key). (AC 13, 16)
+24. Cancel the passphrase dialog. Expected: the tunnel disconnects (hollow dot) and does not ask again by itself.
+25. Kill ssh (macOS: `pkill -f "ssh -N -D 127.0.0.1"`; Windows: end `ssh.exe` in Task Manager). Expected: within a few seconds the dot is orange, then green again; pages keep working. (AC 11)
+26. Change the host to one that refuses connections (e.g. port 2299 on your SSH server). Open a page in the profile. Expected: after about 7 seconds (3 tries) the dot is red; hovering shows ssh's message, e.g. "Connection refused"; the log shows the 3 tries. Fix the setting: it connects by itself. (AC 11)
+27. Close the profile's last tab. Expected: after about 3 seconds no `ssh` of Brouk runs (Activity Monitor / Task Manager). Open a tab again: it connects again. With "After some minutes without tabs" set to 1: ssh ends a minute after the last tab closed. With "When Brouk quits": it stays until quit. (AC 9)
+28. With a tunnel connected, quit Brouk. Expected: no `ssh` left. Start again, connect, then force quit Brouk (Activity Monitor → Force Quit; Task Manager → End task). Expected: no `ssh` left either. (AC 12)
+29. With a link routing rule sending `*.internal.example` to the Tunnel profile, click such a link in another app while no Tunnel tab is open. Expected: the tunnel connects and the page loads.
