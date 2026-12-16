@@ -89,6 +89,19 @@ rules:
         - src/core/process_runner_win.cc
     pattern-regex: (\bposix_spawnp?\s*\(|\bCreateProcess(As\w*|With\w*)?[AW]?\s*\(|\bShellExecute(Ex)?[AW]?\s*\(|\b_?w?spawn[lv]p?e?\s*\(|\bexec[lv]p?e?\s*\(|(?<![\w.:>])(std::)?system\s*\(|\bpopen\s*\(|\bNSTask\b|launchedTaskWith)
 
+  - id: cpp-no-policy-or-global-proxy
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      Proxy per profile (017): each profile's proxy is its request context's
+      preference. Chrome policies (CEF's chrome_policy_id, cloud management)
+      and global proxy switches would override every profile, so Brouk never
+      turns them on.
+    paths:
+      include:
+        - src/
+    pattern-regex: (\bchrome_policy_id\b|enable-chrome-browser-cloud-management|\b(no-)?proxy-(server|pac-url|auto-detect|bypass-list)\b|\bwinhttp-proxy-resolver\b)
+
   - id: cpp-unsafe-c-function
     languages: [regex]
     severity: ERROR

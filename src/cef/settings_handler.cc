@@ -57,6 +57,16 @@ std::string_view FormatName(SettingDef::Format format) {
       return "shortcut";
     case SettingDef::Format::kUrlPatterns:
       return "urlPatterns";
+    case SettingDef::Format::kProxyServer:
+      return "proxyServer";
+    case SettingDef::Format::kProxyBypass:
+      return "proxyBypass";
+    case SettingDef::Format::kPacUrl:
+      return "pacUrl";
+    case SettingDef::Format::kSshHost:
+      return "sshHost";
+    case SettingDef::Format::kSshOptions:
+      return "sshOptions";
   }
   return "text";
 }

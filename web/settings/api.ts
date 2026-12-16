@@ -10,7 +10,18 @@ export interface Choice {
 }
 
 export type SettingType = 'bool' | 'string' | 'choice' | 'integer';
-export type SettingFormat = 'text' | 'urlTemplate' | 'folder' | 'profileId' | 'shortcut' | 'urlPatterns';
+export type SettingFormat =
+  | 'text'
+  | 'urlTemplate'
+  | 'folder'
+  | 'profileId'
+  | 'shortcut'
+  | 'urlPatterns'
+  | 'proxyServer'
+  | 'proxyBypass'
+  | 'pacUrl'
+  | 'sshHost'
+  | 'sshOptions';
 
 export interface SettingItem {
   readonly key: string;
@@ -55,7 +66,19 @@ export interface FileResult {
 }
 
 const kTypes: readonly string[] = ['bool', 'string', 'choice', 'integer'];
-const kFormats: readonly string[] = ['text', 'urlTemplate', 'folder', 'profileId', 'shortcut', 'urlPatterns'];
+const kFormats: readonly string[] = [
+  'text',
+  'urlTemplate',
+  'folder',
+  'profileId',
+  'shortcut',
+  'urlPatterns',
+  'proxyServer',
+  'proxyBypass',
+  'pacUrl',
+  'sshHost',
+  'sshOptions',
+];
 
 function invalid(): BridgeError {
   return new BridgeError('The browser sent an answer that could not be read.');

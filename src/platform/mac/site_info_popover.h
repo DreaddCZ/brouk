@@ -11,9 +11,12 @@ NS_ASSUME_NONNULL_BEGIN
 @interface BRSiteInfoPopover : NSObject
 
 // Shows the popover for `browser`'s visible page below `anchor`.
-// `reload` is offered after permissions change ("Reload to apply").
+// `proxyRoute` says which proxy of the profile the page goes through
+// (017), or is empty. `reload` is offered after permissions change
+// ("Reload to apply").
 + (void)showForBrowser:(CefRefPtr<CefBrowser>)browser
             relativeTo:(NSView*)anchor
+            proxyRoute:(NSString*)proxyRoute
                 reload:(void (^)(void))reload;
 
 // SF Symbol and accessibility label for the address bar icon (`browser`

@@ -106,6 +106,7 @@ int SiteInfoPopup::Scale(int dips) const {
 void SiteInfoPopup::Show(HWND owner,
                          const RECT& anchor,
                          CefRefPtr<CefBrowser> browser,
+                         const std::string& proxy_route,
                          const Theme& theme,
                          HFONT font,
                          HFONT icon_font) {
@@ -121,6 +122,7 @@ void SiteInfoPopup::Show(HWND owner,
   owner_ = owner;
   browser_ = browser;
   info_ = GetSiteInfo(browser);
+  proxy_route_ = proxy_route;
   permissions_ = GetSitePermissions(browser, info_.origin);
   theme_ = theme;
   font_ = font;
@@ -198,6 +200,13 @@ int SiteInfoPopup::CreateControls() {
   if (!info_.origin.empty()) {
     control(WC_STATICW, Utf8ToWide(info_.origin).c_str(),
             SS_LEFT | SS_NOPREFIX | SS_PATHELLIPSIS, margin, y, inner, line, 0,
+            font_);
+    y += line;
+  }
+  // The profile's proxy (017).
+  if (!proxy_route_.empty()) {
+    control(WC_STATICW, Utf8ToWide(proxy_route_).c_str(),
+            SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS, margin, y, inner, line, 0,
             font_);
     y += line;
   }

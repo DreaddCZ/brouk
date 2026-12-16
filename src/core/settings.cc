@@ -1,6 +1,7 @@
 #include "core/settings.h"
 
 #include "core/profile_id.h"
+#include "core/proxy_settings.h"
 #include "core/shortcuts.h"
 #include "core/url_pattern.h"
 
@@ -133,6 +134,40 @@ std::optional<std::string> CheckFormat(SettingDef::Format format,
             "*.example.com or example.com/path/");
       }
       return std::nullopt;
+    case SettingDef::Format::kProxyServer:
+      if (!text.empty() && !ParseProxyServer(text)) {
+        return std::string(
+            "must be empty or a host and port, such as proxy.example.com:3128 "
+            "or 127.0.0.1:1080");
+      }
+      return std::nullopt;
+    case SettingDef::Format::kProxyBypass:
+      if (!ParseProxyBypassList(text)) {
+        return std::string(
+            "must be hosts, .example.com for subdomains, IP addresses or "
+            "ranges such as 10.0.0.0/8, separated by commas");
+      }
+      return std::nullopt;
+    case SettingDef::Format::kPacUrl:
+      if (!IsValidPacUrl(text)) {
+        return std::string(
+            "must be empty or an http, https or file:/// address of a PAC "
+            "file");
+      }
+      return std::nullopt;
+    case SettingDef::Format::kSshHost:
+      if (!text.empty() && !IsValidSshHost(text)) {
+        return std::string(
+            "must be a host, user@host or a Host from your SSH config");
+      }
+      return std::nullopt;
+    case SettingDef::Format::kSshOptions: {
+      Result<std::vector<std::string>> options = ParseSshOptions(text);
+      if (!options) {
+        return options.error().message;
+      }
+      return std::nullopt;
+    }
     case SettingDef::Format::kShortcut:
       if (!ParseShortcutList(text)) {
         return std::string(

@@ -110,6 +110,12 @@ function control(scopeProfile: string | null, item: SettingItem, inputId: string
   if (item.format === 'folder') input.placeholder = 'Downloads';
   if (item.format === 'urlTemplate') input.placeholder = 'https://example.com/search?q=%s';
   if (item.format === 'urlPatterns') input.placeholder = 'login.example.com, *.example.org';
+  if (item.format === 'proxyServer') {
+    input.placeholder = item.key === 'network.proxy.socks' ? '127.0.0.1:1080' : 'proxy.example.com:3128';
+  }
+  if (item.format === 'proxyBypass') input.placeholder = 'intranet.example.com, .example.org, 10.0.0.0/8';
+  if (item.format === 'pacUrl') input.placeholder = 'https://example.com/proxy.pac';
+  if (item.format === 'sshHost') input.placeholder = 'user@jump.example.com';
   if (item.format === 'shortcut') {
     // Pressing a shortcut records it (003); plain keys edit the text, e.g.
     // to add a second shortcut after a comma or to type "none".
@@ -134,6 +140,7 @@ function topicHelpAnchor(topic: string): string {
   if (topic === 'Links') return 'link-routing';
   if (topic === kPermissionsTopic) return 'permissions';
   if (topic === 'Shortcuts') return 'keyboard-shortcuts';
+  if (topic === 'Network') return 'profile-proxy';
   return settingsSectionAnchor(topic);
 }
 

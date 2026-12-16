@@ -30,6 +30,7 @@
 #include "cef/internal_scheme.h"
 #include "cef/passwords_page_handler.h"
 #include "cef/profile_manager_handler.h"
+#include "cef/profile_network.h"
 #include "cef/static_page_handler.h"
 #include "core/adblock_lists.h"
 #include "core/adblock_policy.h"
@@ -45,6 +46,7 @@
 #include "core/profile_colors.h"
 #include "core/profile_export.h"
 #include "core/profile_id.h"
+#include "core/proxy_settings.h"
 #include "core/request_rules.h"
 #include "core/search_engines.h"
 #include "core/settings_export.h"
@@ -1001,8 +1003,13 @@ CefRefPtr<CefRequestContext> App::RequestContext(const ProfileId& profile) {
   }
   CefRequestContextSettings settings;
   CefString(&settings.cache_path) = ProfileWebDataDirectory(id).wstring();
-  CefRefPtr<CefRequestContext> context =
-      CefRequestContext::CreateContext(settings, nullptr);
+  // Preferences can be set once the context is initialized (017). The App
+  // lives until CEF shuts down, after every context.
+  CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(
+      settings, MakeProfileContextHandler(
+                    [this, id](CefRefPtr<CefRequestContext> initialized) {
+                      ApplyNetwork(id, initialized);
+                    }));
   context->SetChromeColorScheme(color_variant_, 0);
   contexts_[id] = context;
   return context;
@@ -1017,6 +1024,14 @@ TabStrip::GroupLook App::ProfileLook(const ProfileId& profile) {
     return {info->name, info->color};
   }
   return {profile, "grey"};
+}
+
+std::string App::ProxyRoute(const ProfileId& profile, const std::string& url) {
+  const std::optional<Settings> settings = profiles_.ProfileSettings(profile);
+  if (!settings) {
+    return {};
+  }
+  return DescribeProxyRoute(ReadProfileProxySettings(*settings), url);
 }
 
 CefRefPtr<CefRequestContext> App::InternalContext() {
@@ -1867,6 +1882,21 @@ void App::ProfilesChanged() {
     window->ProfilesChanged();
   }
   ConfigureAdblock();
+  for (const auto& [id, context] : contexts_) {
+    ApplyNetwork(id, context);
+  }
+}
+
+// The profile's proxy and WebRTC policy (017). UI thread.
+void App::ApplyNetwork(const ProfileId& profile,
+                       const CefRefPtr<CefRequestContext>& context) {
+  CEF_REQUIRE_UI_THREAD();
+  const std::optional<Settings> settings = profiles_.ProfileSettings(profile);
+  ApplyProfileNetwork(
+      context,
+      ReadProfileProxySettings(settings ? *settings
+                                        : Settings(SettingScope::kProfile)),
+      std::nullopt);
 }
 
 // Each profile's blocking switch, categories and allowlist, for the

@@ -40,6 +40,7 @@ NSString* SymbolFor(brouk::SecurityLevel level) {
 // Popover content. Keeps the browser so permission changes apply to it.
 @interface BRSiteInfoController : NSViewController
 - (instancetype)initWithBrowser:(CefRefPtr<CefBrowser>)browser
+                     proxyRoute:(NSString*)proxyRoute
                          reload:(void (^)(void))reload;
 @end
 
@@ -48,15 +49,18 @@ NSString* SymbolFor(brouk::SecurityLevel level) {
   brouk::SiteInfo _info;
   std::vector<brouk::SitePermission> _permissions;
   void (^_reload)(void);
+  NSString* _proxyRoute;
   NSTextField* _reloadHint;
   NSButton* _reloadButton;
 }
 
 - (instancetype)initWithBrowser:(CefRefPtr<CefBrowser>)browser
+                     proxyRoute:(NSString*)proxyRoute
                          reload:(void (^)(void))reload {
   if ((self = [super initWithNibName:nil bundle:nil])) {
     _browser = browser;
     _reload = reload;
+    _proxyRoute = [proxyRoute copy];
     _info = brouk::GetSiteInfo(browser);
     _permissions = brouk::GetSitePermissions(browser, _info.origin);
   }
@@ -89,6 +93,17 @@ NSString* SymbolFor(brouk::SecurityLevel level) {
     origin.textColor = NSColor.secondaryLabelColor;
     origin.lineBreakMode = NSLineBreakByTruncatingMiddle;
     [stack addArrangedSubview:origin];
+  }
+  // The profile's proxy (017).
+  if (_proxyRoute.length > 0) {
+    NSImageView* routeIcon = [NSImageView
+        imageViewWithImage:[NSImage imageWithSystemSymbolName:@"network"
+                                     accessibilityDescription:nil]];
+    NSTextField* route = [NSTextField labelWithString:_proxyRoute];
+    route.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    route.accessibilityLabel = _proxyRoute;
+    [stack addArrangedSubview:[NSStackView
+                                  stackViewWithViews:@[ routeIcon, route ]]];
   }
   if (_info.level == brouk::SecurityLevel::kNotSecure) {
     NSTextField* warning = [NSTextField
@@ -225,6 +240,7 @@ NSString* SymbolFor(brouk::SecurityLevel level) {
 
 + (void)showForBrowser:(CefRefPtr<CefBrowser>)browser
             relativeTo:(NSView*)anchor
+            proxyRoute:(NSString*)proxyRoute
                 reload:(void (^)(void))reload {
   if (!browser) {
     return;
@@ -232,7 +248,9 @@ NSString* SymbolFor(brouk::SecurityLevel level) {
   NSPopover* popover = [[NSPopover alloc] init];
   popover.behavior = NSPopoverBehaviorTransient;
   popover.contentViewController =
-      [[BRSiteInfoController alloc] initWithBrowser:browser reload:reload];
+      [[BRSiteInfoController alloc] initWithBrowser:browser
+                                         proxyRoute:proxyRoute
+                                             reload:reload];
   [popover showRelativeToRect:anchor.bounds
                        ofView:anchor
                 preferredEdge:NSRectEdgeMaxY];

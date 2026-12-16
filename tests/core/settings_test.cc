@@ -147,6 +147,17 @@ TEST(SettingsTest, FileFormat) {
       "passwords:\n"
       "  source: builtin\n"
       "  offer_to_save: true\n"
+      "network:\n"
+      "  proxy:\n"
+      "    mode: system\n"
+      "    http: \"\"\n"
+      "    http_tls: false\n"
+      "    use_http_for_https: true\n"
+      "    https: \"\"\n"
+      "    socks: \"\"\n"
+      "    pac_url: \"\"\n"
+      "    bypass: \"\"\n"
+      "  webrtc_proxy_only: true\n"
       "history:\n"
       "  keep_list: \"\"\n");
   // As written on macOS; the shortcuts' defaults differ on Windows (003).

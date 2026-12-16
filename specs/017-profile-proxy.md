@@ -1,6 +1,6 @@
 # 017 – Proxy per profile
 
-- **Status:** ready
+- **Status:** in-progress
 - **Priority:** P2
 - **Depends on:** 004, 005; works with 010
 
@@ -107,16 +107,16 @@ For Manual, PAC and SSH tunnel:
 
 Global (`settings.yaml`):
 
-- Path of `ssh`, found automatically by default.
+- `network.ssh_path`: path of `ssh`; empty (default): found automatically.
 
-Per profile (`profiles/<id>/settings.yaml`):
+Per profile (`profiles/<id>/settings.yaml`), as the settings files store them (flat keys, like every other setting):
 
 - `network.proxy.mode`: `system` (default), `direct`, `auto_detect`, `manual`, `pac`, `ssh`.
-- `manual`: `http` (host, port, type `http`/`https`), `use_http_for_https` (default true), `https` (host, port), `socks` (host, port).
-- `pac`: `url`.
-- `ssh`: `host`, `port` (optional), `options` (optional extra arguments), `stop` (`when_unused` default / `idle` with minutes / `at_quit`).
-- `bypass`: list of hosts, domains and IP ranges (for `manual`, `pac`, `ssh`).
-- `webrtc_proxy_only`: default true (for `manual`, `pac`, `ssh`).
+- Manual: `network.proxy.http` (`host:port`), `network.proxy.http_tls` (default false: the HTTP proxy is reached over TLS), `network.proxy.use_http_for_https` (default true), `network.proxy.https` (`host:port`), `network.proxy.socks` (`host:port`).
+- PAC: `network.proxy.pac_url`.
+- SSH tunnel: `network.proxy.ssh_host`, `network.proxy.ssh_port` (0: from the SSH config), `network.proxy.ssh_options` (optional extra arguments), `network.proxy.ssh_stop` (`when_unused` default / `idle` / `at_quit`), `network.proxy.ssh_idle_minutes` (default 10).
+- `network.proxy.bypass`: hosts, domains and IP ranges, comma-separated (for `manual` and `ssh`).
+- `network.webrtc_proxy_only`: default true (for `manual`, `pac`, `ssh`).
 
 Proxy passwords are stored in the OS credential store, not in these files.
 
@@ -138,3 +138,10 @@ None.
   - SSH tunnel: supervision (start, health check by connecting to the port, restart with back-off, stop, log) is portable core code in `src/core/`, tested on Linux with a fake `ssh`. Starting processes goes through a platform interface; on macOS the child ends with Brouk (for example a pipe whose closing ends it, or a kqueue watcher), on Windows a job object with kill-on-close. Prompts go through `SSH_ASKPASS` with `SSH_ASKPASS_REQUIRE=force`, pointing at a small Brouk helper that asks the browser for the answer; check `SSH_ASKPASS_REQUIRE` support in the OpenSSH shipped with Windows.
   - Requests Brouk makes itself for a profile (006's request loader, favicons, downloads) use the profile's request context and so follow its setting. Requests not tied to a profile (update checks, the Bitwarden CLI, 010's throwaway context for link wrappers) keep the system proxy settings.
 - Help text for this feature will be needed (rule 7 in `CLAUDE.md`).
+- 2026-12-16 (implementation, proxy modes):
+  - The proxy is set with `CefRequestContext::SetPreference("proxy", …)` in `src/cef/profile_network.cc`. A new request context cannot take preferences until it is initialized, so the profile contexts are created with a `CefRequestContextHandler` whose `OnRequestContextInitialized` applies the proxy (and spell checking); verified that the first page of a new profile already goes through the proxy. Settings changes (page or file) apply at once to open tabs.
+  - **Local PAC files:** Chromium's network service does not load PAC files from `file://` (`ERR_MANDATORY_PROXY_CONFIGURATION_FAIL`), so Brouk reads the file (at most 1 MiB) and passes it as a `data:` URL; it is read again when the settings change. Remote PAC files are loaded by Chromium. The PAC file is mandatory (`pac_mandatory`): if it cannot be loaded, pages do not load.
+  - **No proxy for** applies to Manual and SSH tunnel, not to PAC: Chromium's bypass list works only with fixed proxies, and Firefox also disables the field for a PAC file (the PAC file decides). Entries follow Chromium's rules: `example.com` is that host only, `.example.com` or `*.example.com` its subdomains.
+  - A manual configuration with no proxy at all, or an empty PAC address, points at `127.0.0.1:1`, so pages fail instead of going direct. A scheme without its own proxy and without a SOCKS host (e.g. only an HTTP proxy with "Also use this proxy for HTTPS" off) connects directly, as in Firefox.
+  - Policies: the Opengrep rule `cpp-no-policy-or-global-proxy` fails the build checks if `chrome_policy_id`, cloud management or a global proxy switch appears in `src/`.
+  - Tested on macOS with local SOCKS v5 and HTTP proxies (a script in place of a VPN container, as the container runtime was not available): three profiles in one window used SOCKS, HTTP and no proxy at the same time; a host name only the proxy could resolve loaded through both proxies and failed (NXDOMAIN) in the other profile; with the proxy stopped, a page in the SOCKS profile did not load; a PAC file sent only `*.corp.test` through the proxy; switching modes in the settings file applied without a restart.

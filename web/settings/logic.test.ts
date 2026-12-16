@@ -56,6 +56,35 @@ test('the custom search address shows only for a custom engine', () => {
   assert.equal(isShown(filled, [item('search.engine', 'Search', 'google'), filled]), true);
 });
 
+test('proxy settings show only for their proxy mode (017)', () => {
+  const mode = (value: string): SettingItem => item('network.proxy.mode', 'Network', value);
+  const socks = item('network.proxy.socks', 'Network');
+  const pac = item('network.proxy.pac_url', 'Network');
+  const bypass = item('network.proxy.bypass', 'Network');
+  const webrtc = item('network.webrtc_proxy_only', 'Network', true);
+  const name = item('profile.name', 'Profile');
+  for (const [value, shown] of [
+    ['system', []],
+    ['direct', []],
+    ['auto_detect', []],
+    ['manual', ['network.proxy.socks', 'network.proxy.bypass', 'network.webrtc_proxy_only']],
+    ['pac', ['network.proxy.pac_url', 'network.webrtc_proxy_only']],
+  ] as const) {
+    const all = [mode(value), socks, pac, bypass, webrtc, name];
+    const visible = all.filter((i) => isShown(i, all)).map((i) => i.key);
+    assert.deepEqual(visible, ['network.proxy.mode', ...shown, 'profile.name'], value);
+  }
+});
+
+test('the HTTPS proxy shows only when the HTTP proxy is not used for HTTPS (017)', () => {
+  const https = item('network.proxy.https', 'Network');
+  const mode = item('network.proxy.mode', 'Network', 'manual');
+  const same = item('network.proxy.use_http_for_https', 'Network', true);
+  const separate = item('network.proxy.use_http_for_https', 'Network', false);
+  assert.equal(isShown(https, [mode, same, https]), false);
+  assert.equal(isShown(https, [mode, separate, https]), true);
+});
+
 function press(key: string, code: string, mods: Partial<KeyPress> = {}): KeyPress {
   return { key, code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods };
 }
