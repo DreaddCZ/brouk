@@ -159,7 +159,9 @@ TEST(ProxySettingsTest, ManualSocksOnly) {
       ToChromiumProxyConfig(settings, std::nullopt),
       (ChromiumProxyConfig{.mode = "fixed_servers",
                            .server = "socks=socks5://127.0.0.1:1080",
-                           .bypass_list = "intranet.example.com,10.0.0.0/8"}));
+                           .bypass_list = "intranet.example.com,10.0.0.0/8",
+                           .pac_url = "",
+                           .pac_mandatory = false}));
 }
 
 TEST(ProxySettingsTest, ManualHttpForEverything) {
@@ -205,6 +207,8 @@ TEST(ProxySettingsTest, PacIsMandatory) {
   settings.pac_url = "https://example.com/proxy.pac";
   EXPECT_EQ(ToChromiumProxyConfig(settings, std::nullopt),
             (ChromiumProxyConfig{.mode = "pac_script",
+                                 .server = "",
+                                 .bypass_list = "",
                                  .pac_url = "https://example.com/proxy.pac",
                                  .pac_mandatory = true}));
   settings.pac_url.clear();
@@ -219,7 +223,9 @@ TEST(ProxySettingsTest, SshUsesTheTunnelPort) {
   EXPECT_EQ(ToChromiumProxyConfig(settings, 50123),
             (ChromiumProxyConfig{.mode = "fixed_servers",
                                  .server = "socks5://127.0.0.1:50123",
-                                 .bypass_list = "<local>"}));
+                                 .bypass_list = "<local>",
+                                 .pac_url = "",
+                                 .pac_mandatory = false}));
   EXPECT_EQ(ToChromiumProxyConfig(settings, std::nullopt).server,
             "socks5://127.0.0.1:1");
 }
