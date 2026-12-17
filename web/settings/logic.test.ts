@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SettingItem } from './api.js';
-import { isShown, parseSettingTarget, sections, shortcutFromKey, topics, type KeyPress } from './logic.js';
+import { isShown, parseSettingTarget, searchSettings, sections, shortcutFromKey, topics, type KeyPress } from './logic.js';
 
 function item(key: string, section: string, value: string | boolean = ''): SettingItem {
   return {
@@ -144,4 +144,28 @@ test('the page opens at the setting in the address fragment', () => {
   assert.equal(parseSettingTarget(''), null);
   assert.equal(parseSettingTarget('#global'), null);
   assert.equal(parseSettingTarget('#global:<script>'), null);
+});
+
+test('settings search needs every word, ignores case and accents', () => {
+  const proxy = { ...item('proxy.mode', 'Network'), label: 'Proxy', description: 'How this profile connects' };
+  const theme = {
+    ...item('theme', 'Appearance'),
+    label: 'Theme',
+    choices: [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }],
+  };
+  const all = topics([theme], [proxy]);
+  assert.deepEqual(
+    searchSettings('PROXY connects', all, []).map((h) => [h.title, h.profile.map((i) => i.key)]),
+    [['Network', ['proxy.mode']]],
+  );
+  assert.deepEqual(searchSettings('proxy dark', all, []), []);
+  // A choice's label finds its setting; the topic title finds all of its settings.
+  assert.deepEqual(searchSettings('dárk', all, []).map((h) => h.global.map((i) => i.key)), [['theme']]);
+  assert.deepEqual(searchSettings('appearance', all, []).map((h) => h.global.map((i) => i.key)), [['theme']]);
+  assert.deepEqual(searchSettings('   ', all, []), []);
+});
+
+test('settings search finds topics by what their panels hold', () => {
+  const hits = searchSettings('filter', [], ['Ad blocking', 'Settings files']);
+  assert.deepEqual(hits.map((h) => [h.title, h.topicMatches]), [['Ad blocking', true]]);
 });

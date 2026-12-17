@@ -213,3 +213,63 @@ export function parseSettingTarget(hash: string): SettingTarget | null {
   const [, scope = '', key = ''] = match;
   return { profile: scope === 'global' ? null : scope, key };
 }
+
+/** What a settings search found in one topic. */
+export interface SearchHit {
+  readonly title: string;
+  /** The topic itself matches, by its title or by what its panels hold. */
+  readonly topicMatches: boolean;
+  readonly global: readonly SettingItem[];
+  readonly profile: readonly SettingItem[];
+}
+
+/**
+ * Words for what some topics show besides settings (lists, buttons), so a
+ * search finds the topic.
+ */
+const kTopicKeywords: Readonly<Record<string, string>> = {
+  'Ad blocking': 'filter lists my filters update',
+  Autofill: 'saved entries contact address company',
+  Links: 'rules routing wrappers',
+  'Site permissions': 'camera microphone location notifications allowed blocked',
+  'Settings files': 'export import folder yaml',
+  History: 'clear browsing data',
+  Advanced: 'log',
+};
+
+/** Lower case without accents, so "Uber" finds "über" and back. */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+/**
+ * The settings matching `query`, topic by topic in sidebar order: every word
+ * of the query must appear in the setting's label, description, choices,
+ * section or topic. `extraTitles` are topics without settings of their own.
+ */
+export function searchSettings(
+  query: string,
+  all: readonly Topic[],
+  extraTitles: readonly string[],
+): SearchHit[] {
+  const words = fold(query).split(/\s+/).filter((w) => w !== '');
+  if (words.length === 0) return [];
+  const matches = (text: string): boolean => {
+    const folded = fold(text);
+    return words.every((w) => folded.includes(w));
+  };
+  const itemText = (topic: string, item: SettingItem): string =>
+    [topic, item.section, item.label, item.description, ...item.choices.map((c) => c.label)].join(' ');
+  const hits: SearchHit[] = [];
+  const titles = [...all.map((t) => t.title), ...extraTitles.filter((t) => !all.some((a) => a.title === t))];
+  for (const title of titles) {
+    const topic = all.find((t) => t.title === title);
+    const topicMatches = matches(`${title} ${kTopicKeywords[title] ?? ''}`);
+    const global = (topic?.global ?? []).filter((i) => matches(itemText(title, i)));
+    const profile = (topic?.profile ?? []).filter((i) => matches(itemText(title, i)));
+    if (topicMatches || global.length > 0 || profile.length > 0) {
+      hits.push({ title, topicMatches, global, profile });
+    }
+  }
+  return hits;
+}
