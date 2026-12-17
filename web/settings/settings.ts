@@ -10,7 +10,7 @@ import { button, byId, element, errorText } from '../shared/dom.js';
 import { helpButton, settingsSectionAnchor, wireHelpButtons } from '../shared/help.js';
 import { onWindows } from '../shared/platform.js';
 import { SettingsApi, type SettingItem, type SettingsState } from './api.js';
-import { parseSettingTarget, sections, shortcutFromKey, topicOfSection, topics, type Topic } from './logic.js';
+import { parseSettingTarget, searchSettings, sections, shortcutFromKey, topicOfSection, topics, type Topic } from './logic.js';
 import { startAdblockPanel } from './adblock_panel.js';
 import { startAutofillPanel } from './autofill_panel.js';
 import { showProfileLinks, startLinksPanel } from './links_panel.js';
@@ -19,6 +19,8 @@ import { showSitePermissions, startPermissionsPanel } from './permissions_panel.
 const api = new SettingsApi(cefTransport());
 let state: SettingsState | null = null;
 let profileId: string | null = null;
+/** What the search field holds; while it is not empty, matches replace the topic. */
+let searchQuery = '';
 /** The topic shown on the right; the first one until the user picks one. */
 let topicTitle: string | null = null;
 /** The topic that only holds the settings files' buttons. */
@@ -230,6 +232,8 @@ function renderGroups(container: HTMLElement, scopeProfile: string | null, items
 /** Shows the topic `title` on the right, from its top. */
 function selectTopic(title: string): void {
   topicTitle = title;
+  searchQuery = '';
+  byId<HTMLInputElement>('settings-search').value = '';
   render();
   window.scrollTo({ top: 0 });
 }
@@ -324,6 +328,10 @@ function render(): void {
 
   const all: Topic[] = topics(state.global, state.profile.items);
   const titles = [...all.map((t) => t.title), kPermissionsTopic, kFilesTopic];
+  if (searchQuery.trim() !== '') {
+    renderSearch(all, titles);
+    return;
+  }
   const current = topicTitle !== null && titles.includes(topicTitle) ? topicTitle : (titles[0] ?? kFilesTopic);
   const topic = all.find((t) => t.title === current);
   renderSidebar(titles, current);
@@ -342,6 +350,42 @@ function render(): void {
   renderGroups(byId('profile-settings-groups'), state.profile.id, perProfile);
   showProfileLinks(current === 'Profiles' ? state.profile.id : null);
   showSitePermissions(current === kPermissionsTopic ? state.profile.id : null);
+}
+
+/** The settings matching the search, under their topics; a topic's name opens it. */
+function renderSearch(all: readonly Topic[], titles: readonly string[]): void {
+  if (state === null) return;
+  renderSidebar(titles, '');
+  byId('topic-title').replaceChildren('Search results');
+  for (const panel of document.querySelectorAll<HTMLElement>('[data-topic]')) panel.hidden = true;
+  byId('topic-profile').hidden = true;
+  renderGroups(byId('profile-settings-groups'), state.profile.id, []);
+  showProfileLinks(null);
+  showSitePermissions(null);
+
+  const hits = searchSettings(searchQuery, all, [kPermissionsTopic, kFilesTopic]);
+  const profileName = state.profiles.find((p) => p.id === state?.profile.id)?.name ?? '';
+  const parts: HTMLElement[] = [];
+  for (const hit of hits) {
+    const heading = element('h3', { className: 'search-topic' });
+    heading.append(button(hit.title, () => selectTopic(hit.title)));
+    parts.push(heading);
+    if (hit.global.length > 0) {
+      const box = element('div');
+      renderGroups(box, null, hit.global);
+      parts.push(box);
+    }
+    if (hit.profile.length > 0) {
+      parts.push(element('p', { className: 'hint search-scope', text: `For the profile ${profileName}` }));
+      const box = element('div');
+      renderGroups(box, state.profile.id, hit.profile);
+      parts.push(box);
+    }
+  }
+  if (hits.length === 0) {
+    parts.push(element('p', { className: 'hint', text: `No settings match "${searchQuery.trim()}".` }));
+  }
+  byId('topic-global').replaceChildren(...parts);
 }
 
 async function refresh(): Promise<void> {
@@ -411,6 +455,15 @@ function start(): void {
   // comes back to the front.
   window.addEventListener('focus', () => void refresh());
   window.addEventListener('hashchange', () => void showTarget());
+  const search = byId<HTMLInputElement>('settings-search');
+  search.addEventListener('input', () => {
+    searchQuery = search.value;
+    render();
+    window.scrollTo({ top: 0 });
+  });
+  // As in Chrome, typing goes to the search at once, unless the page was
+  // opened at one setting.
+  if (window.location.hash === '') search.focus();
   // After layout, unlike 'resize'; only width changes matter, and the switch
   // waits a frame so it does not resize what is being observed.
   let profileBoxWidth = -1;
