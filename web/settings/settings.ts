@@ -270,7 +270,38 @@ function renderProfileTabs(current: string): void {
       return tab;
     }),
   );
-  byId('profile-settings').setAttribute('aria-labelledby', `profile-tab-${current}`);
+  const select = byId<HTMLSelectElement>('profile-select');
+  select.replaceChildren(
+    ...profiles.map((p) => {
+      const option = element('option', { text: p.name });
+      option.value = p.id;
+      return option;
+    }),
+  );
+  select.value = current;
+  fitProfileTabs();
+}
+
+/**
+ * Tabs while they fit on one row; with more profiles, a menu instead, as a
+ * wrapped second row of tabs is easy to miss.
+ */
+function fitProfileTabs(): void {
+  if (state === null) return;
+  const tabs = byId('profile-tabs');
+  const choice = byId('profile-choice');
+  tabs.hidden = false;
+  choice.hidden = true;
+  const buttons = [...tabs.querySelectorAll<HTMLElement>('[role=tab]')];
+  const first = buttons[0];
+  const last = buttons[buttons.length - 1];
+  const wraps = first !== undefined && last !== undefined && last.offsetTop > first.offsetTop;
+  tabs.hidden = wraps;
+  choice.hidden = !wraps;
+  byId('profile-settings').setAttribute(
+    'aria-labelledby',
+    wraps ? 'profile-choice-label' : `profile-tab-${state.profile.id}`,
+  );
 }
 
 async function chooseProfile(id: string, focusTab = false): Promise<void> {
@@ -380,6 +411,17 @@ function start(): void {
   // comes back to the front.
   window.addEventListener('focus', () => void refresh());
   window.addEventListener('hashchange', () => void showTarget());
+  // After layout, unlike 'resize'; only width changes matter, and the switch
+  // waits a frame so it does not resize what is being observed.
+  let profileBoxWidth = -1;
+  new ResizeObserver((entries) => {
+    const width = entries[0]?.contentRect.width ?? -1;
+    if (width === profileBoxWidth) return;
+    profileBoxWidth = width;
+    requestAnimationFrame(fitProfileTabs);
+  }).observe(byId('topic-profile'));
+  const select = byId<HTMLSelectElement>('profile-select');
+  select.addEventListener('change', () => void chooseProfile(select.value));
   void refresh().then(showTarget);
   startAdblockPanel();
   startAutofillPanel();

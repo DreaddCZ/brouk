@@ -1,6 +1,6 @@
 ## Settings {#settings}
 
-{mac}**Brouk → Settings…** ({shortcut:settings}){/mac}{win}**⋮ → Settings**{/win} — or find any setting with the [command palette](#command-palette). Choose a topic on the left. Settings shared by all profiles come first; below them, under **For each profile**, a tab for each profile. Changes apply at once.
+{mac}**Brouk → Settings…** ({shortcut:settings}){/mac}{win}**⋮ → Settings**{/win} — or find any setting with the [command palette](#command-palette). Choose a topic on the left. Settings shared by all profiles come first; below them, under **For each profile**, a tab for each profile (with many profiles, a **Profile** menu instead, when the tabs do not fit on one row). Changes apply at once.
 
 ### Settings files {#settings-files}
 
