@@ -2,6 +2,16 @@
 
 What changed in each release of Brouk. Written by `scripts/release` (spec 019).
 
+## 0.8.1 – 2026-12-17
+
+### New
+
+- Search your settings: a new **Search settings** field above the topics lists every matching setting under its topic, so you can find a setting without knowing where it is.
+
+### Fixed
+
+- With many profiles, some seemed to be missing in Settings because their tabs wrapped onto a second row. Settings now shows a **Profile** menu when the tabs do not fit on one row.
+
 ## 0.8.0 (beta) – 2026-12-16
 
 ### New
