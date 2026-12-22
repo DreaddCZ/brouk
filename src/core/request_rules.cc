@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/config_file.h"
 #include "core/yaml_io.h"
 
 namespace brouk {
@@ -264,6 +265,9 @@ RequestRuleSet LoadRequestRules(const std::filesystem::path& path,
 
 std::optional<Error> SaveRequestRules(const std::filesystem::path& path,
                                       const RequestRuleSet& set) {
+  if (std::optional<Error> problem = CheckConfigFileReadable(path)) {
+    return problem;
+  }
   std::string yaml = EmitYaml(RequestRulesToYaml(set));
   if (yaml.empty()) {
     return Error{"The rules could not be written."};

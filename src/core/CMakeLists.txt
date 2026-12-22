@@ -44,6 +44,8 @@ set(BROUK_CORE_SOURCES
   closed_tabs.h
   command_palette.cc
   command_palette.h
+  config_file.cc
+  config_file.h
   context_menu.cc
   context_menu.h
   crash_error_code.cc

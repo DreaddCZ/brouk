@@ -56,6 +56,7 @@ YamlNode LinkRoutingToYaml(const LinkRoutingConfig& config);
 // A missing file gives no rules.
 LinkRoutingConfig LoadLinkRouting(const std::filesystem::path& path,
                                   std::vector<std::string>& problems);
+// Refused while the file has a YAML error, which would lose its rules.
 std::optional<Error> SaveLinkRouting(const std::filesystem::path& path,
                                      const LinkRoutingConfig& config);
 

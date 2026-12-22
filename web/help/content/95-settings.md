@@ -14,7 +14,7 @@ Every setting is also in a plain text file (YAML), which you can edit while Brou
 Brouk from the Microsoft Store keeps these files in a folder of its own ([Microsoft Store](#microsoft-store)); **Show in File Explorer** opens it.
 {/win}
 
-Brouk rewrites the files when you change settings in the app, so comments are not kept. A value Brouk can't use is ignored and listed at the top of the settings page, and a yellow warning in the address bar leads there. Settings → Settings files → {mac}**Show in Finder**{/mac}{win}**Show in File Explorer**{/win} opens the folder; **Export Settings…** and **Import Settings…** move the settings for all profiles as one file ([profiles](#profiles-export) have their own export).
+Brouk rewrites the files when you change settings in the app, so comments are not kept. A value Brouk can't use is ignored and listed at the top of the settings page, and a yellow warning in the address bar leads there. While a file has an error that keeps Brouk from reading it at all (such as a missing bracket or quote), its default settings apply and Brouk does not write to it, so nothing you have in it is lost: correct the file first, then change settings in the app. Settings → Settings files → {mac}**Show in Finder**{/mac}{win}**Show in File Explorer**{/win} opens the folder; **Export Settings…** and **Import Settings…** move the settings for all profiles as one file ([profiles](#profiles-export) have their own export).
 
 ### Log and debug logging {#logging}
 

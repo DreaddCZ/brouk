@@ -52,6 +52,7 @@ YamlNode RequestRulesToYaml(const RequestRuleSet& set);
 // A missing file gives no rules.
 RequestRuleSet LoadRequestRules(const std::filesystem::path& path,
                                 std::vector<std::string>& problems);
+// Refused while the file has a YAML error, which would lose its rules.
 std::optional<Error> SaveRequestRules(const std::filesystem::path& path,
                                       const RequestRuleSet& set);
 

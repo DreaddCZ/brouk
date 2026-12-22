@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <random>
 #include <string>
 #include <string_view>
@@ -148,6 +150,22 @@ TEST(RequestRulesTest, FileRoundTrip) {
   EXPECT_TRUE(problems.empty());
   EXPECT_EQ(back.rules.size(), 1u);
   EXPECT_TRUE(LoadRequestRules(dir / "missing.yaml", problems).rules.empty());
+  std::filesystem::remove_all(dir);
+}
+
+TEST(RequestRulesTest, DoesNotSaveOverAFileWithAnError) {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / "brouk-rules-error-test";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "request-rules.yaml";
+  const std::string text = "rules:\n  - pattern: [a.com";
+  std::ofstream(path, std::ios::binary) << text;
+
+  EXPECT_TRUE(SaveRequestRules(path, {}));
+  std::ifstream file(path, std::ios::binary);
+  EXPECT_EQ(std::string(std::istreambuf_iterator<char>(file), {}), text);
+  file.close();
   std::filesystem::remove_all(dir);
 }
 
