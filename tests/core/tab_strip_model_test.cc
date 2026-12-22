@@ -47,6 +47,17 @@ TEST(TabStripModelTest, OpenedTabsGoAfterOpenerInOrder) {
   EXPECT_EQ(model.OpenerOf(10), 1);
 }
 
+// A link routed to another profile (010) keeps its opener, but the next tab
+// from that opener still belongs in the opener's own group.
+TEST(TabStripModelTest, InsertFromOpenerStaysInTheOpenersGroup) {
+  TabStripModel model(kMain);
+  model.AppendTab(2, kWork, true);
+  model.AppendFromOpener(3, 2, true);
+  model.InsertFromOpener(4, 2, false);
+  EXPECT_EQ(Order(model), (std::vector<TabId>{2, 4, 3}));
+  EXPECT_EQ(*model.ProfileOf(4), kWork);
+}
+
 TEST(TabStripModelTest, InsertBeforeActiveKeepsActiveTab) {
   TabStripModel model(kMain);
   model.AppendTab(1, false);
