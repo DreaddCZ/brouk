@@ -177,11 +177,14 @@ Result<std::string> BitwardenCli::Run(
     request.environment.emplace_back("NODE_EXTRA_CA_CERTS",
                                      PathToUtf8(certificates_));
   }
+#if !defined(_WIN32)
   // A `bw` installed with npm starts with "#!/usr/bin/env node": node is
-  // usually next to it. Brouk itself starts with a minimal PATH.
+  // usually next to it. Brouk itself starts with a minimal PATH. On Windows
+  // bw is a program of its own and gets the user's PATH.
   request.environment.emplace_back(
       "PATH", PathToUtf8(program_.parent_path()) +
                   ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin");
+#endif
   request.input = std::move(input);
   request.timeout =
       request.arguments.front() == "sync" ? kSyncTimeout : kTimeout;

@@ -678,6 +678,9 @@ void PasswordTab::ShowPrompt() {
       return;
     }
     Prompt prompt = std::move(*self->prompt_);
+    // Answered: moving the contents out leaves an empty prompt behind, which
+    // the key icon would show again.
+    self->prompt_.reset();
     if (answer.choice == PasswordPromptAnswer::Choice::kNotNow) {
       // Still reachable from the key icon.
       self->prompt_ = std::move(prompt);

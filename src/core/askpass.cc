@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "core/crypto.h"
+#include "core/utf8_path.h"
 
 namespace brouk {
 
@@ -62,8 +63,7 @@ struct PendingAnswer {
 }  // namespace
 
 bool IsAskpassInvocation(int argc) {
-  const char* socket = std::getenv(std::string(kAskpassSocketVariable).c_str());
-  return argc == 2 && socket != nullptr && *socket != '\0';
+  return argc == 2 && !PathFromEnvironment(kAskpassSocketVariable).empty();
 }
 
 std::string EncodeAskpassQuestion(const AskpassQuestion& question) {
@@ -86,14 +86,15 @@ std::optional<AskpassQuestion> DecodeAskpassQuestion(std::string_view line) {
 }
 
 int RunAskpassClient(std::string_view prompt, std::string& out) {
-  const char* socket = std::getenv(std::string(kAskpassSocketVariable).c_str());
+  const std::filesystem::path socket =
+      PathFromEnvironment(kAskpassSocketVariable);
   const char* token = std::getenv(std::string(kAskpassTokenVariable).c_str());
   const char* kind = std::getenv("SSH_ASKPASS_PROMPT");
-  if (socket == nullptr || token == nullptr) {
+  if (socket.empty() || token == nullptr) {
     return 1;
   }
   Result<std::unique_ptr<LocalConnection>> connection =
-      ConnectLocalSocket(std::filesystem::path(socket));
+      ConnectLocalSocket(socket);
   if (!connection) {
     return 1;
   }
@@ -126,7 +127,7 @@ void AskpassServer::RemoveStaleFolders(const std::filesystem::path& temp) {
     return;
   }
   for (const std::filesystem::directory_entry& entry : it) {
-    const std::string name = entry.path().filename().string();
+    const std::string name = PathToUtf8(entry.path().filename());
     if (!name.starts_with(std::string(kFolderPrefix) + "-") ||
         entry.is_symlink(error) || !entry.is_directory(error)) {
       continue;

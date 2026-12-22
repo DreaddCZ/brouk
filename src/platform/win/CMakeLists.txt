@@ -80,6 +80,8 @@ add_library(brouk_app SHARED
   password_drop_down.h
   password_prompt.cc
   password_prompt.h
+  image_clipboard.cc
+  image_clipboard.h
   qr_reader.cc
   qr_reader.h
   settings_watcher.cc

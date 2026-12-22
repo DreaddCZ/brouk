@@ -1,7 +1,6 @@
 #include "core/ssh_tunnel.h"
 
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -11,6 +10,7 @@
 #include <vector>
 
 #include "core/local_net.h"
+#include "core/utf8_path.h"
 
 namespace brouk {
 
@@ -27,14 +27,14 @@ std::vector<std::string> SshTunnelArguments(const SshTunnelConfig& config) {
       "127.0.0.1:" + std::to_string(config.local_port),
       "-o",
       "ExitOnForwardFailure=yes",
-      "-o",
-      "ServerAliveInterval=30",
-      "-o",
-      "ServerAliveCountMax=3",
-      "-o",
-      "ConnectTimeout=20",
   };
+  // ssh keeps the first value it gets: the user's come before the defaults.
   args.insert(args.end(), config.options.begin(), config.options.end());
+  for (const char* option : {"ServerAliveInterval=30", "ServerAliveCountMax=3",
+                             "ConnectTimeout=20"}) {
+    args.emplace_back("-o");
+    args.emplace_back(option);
+  }
   if (config.port > 0) {
     args.emplace_back("-p");
     args.push_back(std::to_string(config.port));
@@ -49,13 +49,14 @@ std::vector<std::filesystem::path> SshCandidates() {
   // The OpenSSH client that comes with Windows 10 and later; then one
   // installed separately (winget's Microsoft.OpenSSH.Preview).
   std::vector<std::filesystem::path> candidates;
-  if (const char* root = std::getenv("SystemRoot")) {
-    candidates.push_back(std::filesystem::path(root) / "System32" / "OpenSSH" /
-                         "ssh.exe");
+  if (const std::filesystem::path root = PathFromEnvironment("SystemRoot");
+      !root.empty()) {
+    candidates.push_back(root / "System32" / "OpenSSH" / "ssh.exe");
   }
-  if (const char* programs = std::getenv("ProgramFiles")) {
-    candidates.push_back(std::filesystem::path(programs) / "OpenSSH" /
-                         "ssh.exe");
+  if (const std::filesystem::path programs =
+          PathFromEnvironment("ProgramFiles");
+      !programs.empty()) {
+    candidates.push_back(programs / "OpenSSH" / "ssh.exe");
   }
   return candidates;
 #else

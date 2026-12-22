@@ -104,7 +104,11 @@ TEST(BitwardenCliTest, SessionGoesInTheEnvironment) {
   EXPECT_EQ(Env(request, "BW_SESSION"), "the-session");
   EXPECT_FALSE(ArgumentsContain(request, "the-session"));
   EXPECT_EQ(Env(request, "NODE_EXTRA_CA_CERTS"), "(unset)");
+#if defined(_WIN32)
+  EXPECT_EQ(Env(request, "PATH"), "(unset)");  // Keeps the user's.
+#else
   EXPECT_TRUE(Env(request, "PATH").starts_with("/opt/homebrew/bin:"));
+#endif
 }
 
 TEST(BitwardenCliTest, ItemsGoThroughStandardInput) {

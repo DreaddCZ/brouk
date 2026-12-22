@@ -1,6 +1,7 @@
 #include "core/utf8_path.h"
 
 #include <cstddef>
+#include <cstdlib>
 
 namespace brouk {
 
@@ -66,6 +67,17 @@ std::filesystem::path PathFromUtf8(std::string_view text) {
     return {};
   }
   return {std::u8string(text.begin(), text.end())};
+}
+
+std::filesystem::path PathFromEnvironment(std::string_view name) {
+#if defined(_WIN32)
+  const wchar_t* value =
+      _wgetenv(std::wstring(name.begin(), name.end()).c_str());
+#else
+  const char* value = std::getenv(std::string(name).c_str());
+#endif
+  return value == nullptr ? std::filesystem::path()
+                          : std::filesystem::path(value);
 }
 
 }  // namespace brouk
