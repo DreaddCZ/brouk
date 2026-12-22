@@ -20,6 +20,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "platform/win/controls.h"
 #include "platform/win/desktop_sources.h"
+#include "platform/win/image_clipboard.h"
 #include "platform/win/qr_reader.h"
 #include "platform/win/theme.h"
 #include "platform/win/user_verification.h"
@@ -389,6 +390,7 @@ void Tab::UpdateFaviconSize() {
 }
 
 void Tab::Navigate(const std::string& url) {
+  SetPaused(false);  // A paused page (020) runs again once it is left.
   blocked_page_.reset();
   if (has_deferred_browser()) {
     url_ = url;
@@ -403,12 +405,14 @@ void Tab::Navigate(const std::string& url) {
 }
 
 void Tab::GoBack() {
+  SetPaused(false);
   if (browser_) {
     browser_->GoBack();
   }
 }
 
 void Tab::GoForward() {
+  SetPaused(false);
   if (browser_) {
     browser_->GoForward();
   }
@@ -1246,7 +1250,9 @@ bool Tab::RouteFirstNavigation(const std::string& url) {
   return host_->RouteTabFirstNavigation(*this, url);
 }
 
-void Tab::CopyImageToClipboard(const std::vector<std::uint8_t>& /*png*/) {}
+void Tab::CopyImageToClipboard(const std::vector<std::uint8_t>& png) {
+  SetClipboardImage(container_, png);
+}
 
 TabClientDelegate::SearchEngine Tab::CurrentSearchEngine() {
   return host_->TabSearchEngine();
