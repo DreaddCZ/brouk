@@ -81,6 +81,16 @@ std::int64_t SteadyMillis() {
       .count();
 }
 
+// The site in the tab may open popups without a click (site settings).
+bool PopupsAllowed(const CefRefPtr<CefBrowser>& browser) {
+  const std::string origin =
+      OriginOf(browser->GetMainFrame()->GetURL().ToString());
+  return !origin.empty() &&
+         browser->GetHost()->GetRequestContext()->GetContentSetting(
+             origin, origin, CEF_CONTENT_SETTING_TYPE_POPUPS) ==
+             CEF_CONTENT_SETTING_VALUE_ALLOW;
+}
+
 }  // namespace
 
 // static
@@ -216,7 +226,11 @@ bool TabClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
   }
   switch (event->type) {
     case PageEvent::Type::kPopupBlocked:
-      delegate_->OnPopupBlocked(event->url);
+      // Where popups are allowed none is blocked: window.open() returned null
+      // for another reason ("noopener").
+      if (!PopupsAllowed(browser)) {
+        delegate_->OnPopupBlocked(event->url);
+      }
       break;
     case PageEvent::Type::kAudible:
     case PageEvent::Type::kInaudible:
@@ -859,17 +873,9 @@ bool TabClient::OnBeforePopup(CefRefPtr<CefBrowser> browser,
   }
   // Chrome's popup blocker: popups the user did not ask for (no click or key
   // press) are blocked unless the site is allowed to open popups.
-  if (!user_gesture) {
-    std::string origin = OriginOf(browser->GetMainFrame()->GetURL().ToString());
-    cef_content_setting_values_t allowed =
-        origin.empty()
-            ? CEF_CONTENT_SETTING_VALUE_DEFAULT
-            : browser->GetHost()->GetRequestContext()->GetContentSetting(
-                  origin, origin, CEF_CONTENT_SETTING_TYPE_POPUPS);
-    if (allowed != CEF_CONTENT_SETTING_VALUE_ALLOW) {
-      delegate_->OnPopupBlocked(target_url.ToString());
-      return true;
-    }
+  if (!user_gesture && !PopupsAllowed(browser)) {
+    delegate_->OnPopupBlocked(target_url.ToString());
+    return true;
   }
   PopupRequest request;
   request.popup_id = popup_id;

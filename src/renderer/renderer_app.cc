@@ -55,10 +55,13 @@ constexpr char kDevToolsHostScript[] = R"js(
   const send = window.__broukDevToolsSend;
   try { delete window.__broukDevToolsSend; } catch (e) {}
   if (typeof send !== 'function') return;
+  // Chromium's names; the front end chooses its shortcuts by them.
+  const platform = navigator.platform.startsWith('Mac') ? 'mac'
+      : navigator.platform.startsWith('Win') ? 'windows' : 'linux';
   const host = Object.freeze({
     sendMessageToEmbedder: (message) => send('embedder', String(message)),
     copyText: (text) => send('copy', String(text ?? '')),
-    platform: () => 'mac',
+    platform: () => platform,
     isHostedMode: () => false,
     zoomFactor: () => 1,
     showContextMenuAtPoint: () => {},
@@ -152,8 +155,12 @@ constexpr char kPageScript[] = R"js(
 
   const originalOpen = window.open;
   window.open = function open(url, ...rest) {
+    // The popup blocker only stops what no click or key press asked for. Any
+    // other null is not a blocked popup: "noopener", or a link Brouk opened
+    // in another profile.
+    const asked = navigator.userActivation?.isActive === true;
     const result = originalOpen.call(this, url, ...rest);
-    if (result === null) {
+    if (result === null && !asked) {
       try {
         report('popup-blocked', new URL(String(url ?? ''), document.baseURI).href);
       } catch (e) {}
