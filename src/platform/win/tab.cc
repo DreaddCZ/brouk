@@ -898,6 +898,14 @@ void Tab::ShowJsDialog(const JsDialogRequest& request, JsDialogDone done) {
   UpdatePanels(true);
 }
 
+void Tab::OnLeaveSiteCancelled() {
+  if (!closing_) {
+    return;  // Only a navigation was cancelled.
+  }
+  closing_ = false;
+  host_->OnTabCloseCancelled(*this);
+}
+
 void Tab::DismissJsDialog() {
   ClosePanel(js_dialog_);
 }

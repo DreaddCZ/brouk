@@ -207,6 +207,7 @@ class App final : public BrowserWindowOwner,
   void OpenSettings(const std::string& url) override;
   void OnSessionChanged() override;
   bool OnWindowClosing(BrowserWindow& window) override;
+  void OnWindowCloseCancelled(BrowserWindow& window) override;
   void OnTabClosedToReopen(ClosedTab tab) override;
   void OnWindowClosedToReopen(std::int64_t window_id,
                               std::vector<ClosedTab> tabs) override;

@@ -1915,6 +1915,19 @@ class AppTunnels final : public ProfileTunnelsDelegate {
   [self quitIfDone];
 }
 
+// "Leave site?" was answered with Cancel. Brouk goes on with the windows still
+// open; the others can be reopened (⇧⌘T).
+- (void)browserWindowCloseCancelled {
+  CEF_REQUIRE_UI_THREAD();
+  if (!_quitting) {
+    return;
+  }
+  _quitting = NO;
+  _sessionFrozen = NO;
+  // Saves over the session marked as a clean exit when quitting started.
+  [self browserWindowSessionChanged];
+}
+
 - (void)releaseBrowserObjects {
   _tunnels.reset();  // Stops every ssh (017).
   [_bookmarks saveNow];
@@ -2974,16 +2987,13 @@ static void FolderSize(NSString* path, void (^done)(std::int64_t bytes)) {
 
 - (void)browserWindow:(BRBrowserWindowController*)controller
             closedTab:(brouk::ClosedTab)tab {
-  if (!_quitting) {
-    _closedTabs.AddTab(std::move(tab));
-  }
+  // Also while quitting: a page may still keep Brouk open ("Leave site?").
+  _closedTabs.AddTab(std::move(tab));
 }
 
 - (void)browserWindow:(BRBrowserWindowController*)controller
     closedWindowWithTabs:(std::vector<brouk::ClosedTab>)tabs {
-  if (!_quitting) {
-    _closedTabs.AddWindow(controller.windowId, std::move(tabs));
-  }
+  _closedTabs.AddWindow(controller.windowId, std::move(tabs));
 }
 
 // ⇧⌘T: the newest closed tab or window.

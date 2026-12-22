@@ -210,6 +210,9 @@ class BrowserWindowOwner {
   // Also asks first when closing would quit Brouk with downloads running
   // (014); false: the window stays open.
   virtual bool OnWindowClosing(BrowserWindow& window) = 0;
+  // A page kept its tab open ("Leave site?"), and with it its window: if
+  // Brouk was exiting, it is not any more.
+  virtual void OnWindowCloseCancelled(BrowserWindow& window) = 0;
   // Reopen closed tabs (013): a tab closed on its own, a window closed as a
   // whole with its tabs, the list for the menu, and reopening one (nullopt:
   // the newest, Ctrl+Shift+T).
@@ -369,6 +372,7 @@ class BrowserWindow final : public TabHost,
   // TabHost:
   void OnTabChanged(Tab& tab) override;
   void OnTabClosed(Tab& tab) override;
+  void OnTabCloseCancelled(Tab& tab) override;
   std::optional<PopupHost> OnTabPopup(Tab& opener,
                                       const PopupRequest& request) override;
   void OnTabPopupAborted(Tab& opener, int popup_id) override;
@@ -728,7 +732,9 @@ class BrowserWindow final : public TabHost,
   // Closed tabs (013): the window's tabs when it started closing as a
   // whole (one entry), tabs replaced by another (moved to a profile) and
   // profiles being deleted, whose tabs are not kept.
+  // `closed_snapshot_ids_` names the tabs of `closed_snapshot_`, in its order.
   std::vector<ClosedTab> closed_snapshot_;
+  std::vector<TabId> closed_snapshot_ids_;
   std::set<TabId> replaced_tabs_;
   // Internal page tabs (in the default profile's group): the profile of the
   // tab they were opened from.

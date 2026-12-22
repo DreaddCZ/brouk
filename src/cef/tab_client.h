@@ -147,6 +147,11 @@ class TabClientDelegate : public PasswordTabDelegate,
   // The page navigated or closed: remove the dialog without an answer.
   virtual void DismissJsDialog() = 0;
 
+  // The user chose to stay on a page that asked before being left ("Leave
+  // site?"): if the tab was closing, it stays open and is not closing any
+  // more. Also called when a navigation was cancelled that way.
+  virtual void OnLeaveSiteCancelled() = 0;
+
   // The page's renderer process crashed or was killed: show the crash page
   // ("Aw, Snap!") with a reload button. Cleared when a new load starts.
   // `error_code` is display text such as "Error code: SIGSEGV", or empty.
