@@ -181,6 +181,8 @@ set(BROUK_CORE_SOURCES
   url_pattern.h
   utf8_path.cc
   utf8_path.h
+  utf8_text.cc
+  utf8_text.h
   visit_forwarding.cc
   visit_forwarding.h
   web_origin.cc
