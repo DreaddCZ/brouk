@@ -131,7 +131,8 @@ class PasswordTabDelegate {
                                   PasswordPromptDone done) = 0;
   virtual void OnPasswordIconChanged(PasswordIcon icon) = 0;
   virtual void OpenPasswordsPage() = 0;
-  virtual void CopyTextToClipboard(const std::string& text) = 0;
+  // `secret` text (a one-time code) is kept out of clipboard histories.
+  virtual void CopyTextToClipboard(const std::string& text, bool secret) = 0;
   // A key went down in the page (before the page sees it): Up, Down,
   // Return or Escape move through and choose from an open menu. Returns
   // whether the menu used the key.

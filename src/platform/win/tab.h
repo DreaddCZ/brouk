@@ -413,7 +413,7 @@ class Tab final : public TabClientDelegate,
                           PasswordPromptDone done) override;
   void OnPasswordIconChanged(PasswordIcon icon) override;
   void OpenPasswordsPage() override;
-  void CopyTextToClipboard(const std::string& text) override;
+  void CopyTextToClipboard(const std::string& text, bool secret) override;
   bool HandlePasswordMenuKey(int windows_key_code) override;
   void DecodeQrCodes(std::vector<std::uint8_t> png, QrDone done) override;
   void ShowPasswordMessage(const std::string& title,

@@ -1660,9 +1660,9 @@ void Tab::OpenPasswordsPage() {
   host_->OpenTabPasswordsPage(*this);
 }
 
-void Tab::CopyTextToClipboard(const std::string& text) {
+void Tab::CopyTextToClipboard(const std::string& text, bool secret) {
   // 2FA codes and passwords (008): kept out of the clipboard history.
-  SetClipboardText(container_, Utf8ToWide(text), /*secret=*/true);
+  SetClipboardText(container_, Utf8ToWide(text), secret);
 }
 
 bool Tab::HandlePasswordMenuKey(int windows_key_code) {

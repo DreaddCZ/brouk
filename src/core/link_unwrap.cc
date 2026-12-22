@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/url_pattern.h"
+#include "core/utf8_text.h"
 
 namespace brouk {
 
@@ -480,8 +481,9 @@ std::string LinkForLog(std::string_view url) {
   }
   constexpr std::size_t kMaxPath = 60;
   std::string text = parts->host;
-  text += parts->path.size() > kMaxPath ? parts->path.substr(0, kMaxPath) + "…"
-                                        : parts->path;
+  text += parts->path.size() > kMaxPath
+              ? std::string(Utf8Prefix(parts->path, kMaxPath)) + "…"
+              : parts->path;
   char separator = '?';
   std::string_view query = parts->query;
   while (!query.empty()) {

@@ -205,6 +205,15 @@ TEST_F(ProfileRegistryTest, ImportProfileGetsAUniqueName) {
   Result<ProfileId> again = registry.ImportProfile(long_name);
   ASSERT_TRUE(again);
   EXPECT_EQ(registry.Find(again.value())->name, std::string(62, 'x') + " 2");
+
+  // Not cut inside a character ("ř" is two bytes).
+  Settings accents(SettingScope::kProfile);
+  const std::string accented_name = std::string(61, 'x') + "\xC5\x99";
+  ASSERT_FALSE(accents.Set("profile.name", accented_name + "x"));
+  ASSERT_TRUE(registry.ImportProfile(accents));
+  Result<ProfileId> cut = registry.ImportProfile(accents);
+  ASSERT_TRUE(cut);
+  EXPECT_EQ(registry.Find(cut.value())->name, std::string(61, 'x') + " 2");
 }
 
 TEST_F(ProfileRegistryTest, SettingSingleValues) {

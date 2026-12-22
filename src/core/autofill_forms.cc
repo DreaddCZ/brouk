@@ -4,6 +4,7 @@
 
 #include "core/json.h"
 #include "core/password_forms.h"
+#include "core/utf8_text.h"
 
 namespace brouk {
 
@@ -65,7 +66,7 @@ std::optional<std::optional<AutofillField>> Kind(const JsonValue& object) {
 }
 
 std::string Hint(const JsonValue& object) {
-  return object.StringOr("hint", "").substr(0, 200);
+  return std::string(Utf8Prefix(object.StringOr("hint", ""), 200));
 }
 
 std::string Write(const JsonValue& root) {
@@ -149,7 +150,7 @@ std::optional<AutofillSubmit> ParseAutofillSubmit(std::string_view json) {
     if (!kind || member.value.kind != JsonValue::Kind::kString) {
       return std::nullopt;
     }
-    submit.values[*kind] = member.value.string.substr(0, kMaxText);
+    submit.values[*kind] = Utf8Prefix(member.value.string, kMaxText);
   }
   return submit;
 }

@@ -274,10 +274,15 @@ class TabDelegateBridge : public TabClientDelegate {
     BRTab* tab = tab_;
     [tab.delegate tabOpenPasswordsPage:tab];
   }
-  void CopyTextToClipboard(const std::string& text) override {
+  void CopyTextToClipboard(const std::string& text, bool secret) override {
     NSPasteboard* pasteboard = NSPasteboard.generalPasteboard;
     [pasteboard clearContents];
     [pasteboard setString:ToNSString(text) forType:NSPasteboardTypeString];
+    if (secret) {
+      // Clipboard history programs leave out what carries this type
+      // (nspasteboard.org).
+      [pasteboard setString:@"" forType:@"org.nspasteboard.ConcealedType"];
+    }
   }
   void CopyImageToClipboard(const std::vector<std::uint8_t>& png) override {
     NSData* data = [NSData dataWithBytes:png.data() length:png.size()];

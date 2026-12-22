@@ -14,6 +14,7 @@
 #include "core/settings_schema.h"
 #include "core/shortcuts.h"
 #include "core/utf8_path.h"
+#include "core/utf8_text.h"
 
 namespace brouk {
 
@@ -192,7 +193,7 @@ Result<ProfileId> ProfileRegistry::ImportProfile(Settings settings) {
   for (int n = 2; CheckName(name, {}); ++n) {
     std::string suffix = " " + std::to_string(n);
     // Keep within the name's length limit.
-    name = base.substr(0, 64 - suffix.size()) + suffix;
+    name = std::string(Utf8Prefix(base, 64 - suffix.size())) + suffix;
   }
   if (std::optional<std::string> problem = settings.Set("profile.name", name)) {
     return Error{"Name " + *problem};

@@ -38,7 +38,10 @@ std::size_t TabStripModel::InsertFromOpener(TabId id,
   // the pinned tabs: links from a pinned tab open as normal tabs).
   const ProfileId& profile = tabs_[*opener_index].profile;
   std::size_t index = std::max(*opener_index + 1, PinnedEnd(profile));
-  while (index < tabs_.size() && tabs_[index].opener == opener) {
+  // Not past the group's end: a tab routed to another profile (010) keeps
+  // its opener, and following it would split that profile's group.
+  while (index < tabs_.size() && tabs_[index].opener == opener &&
+         tabs_[index].profile == profile) {
     ++index;
   }
   return InsertAt(index, {id, profile, opener}, activate);

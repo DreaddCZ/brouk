@@ -9,6 +9,8 @@
 #include <system_error>
 #include <utility>
 
+#include "core/utf8_text.h"
+
 namespace brouk {
 
 namespace {
@@ -163,17 +165,19 @@ ProfileHistoryImport ImportProfileHistory(
       continue;
     }
     if (!ShouldRecordInHistory(*url)) {
-      problem("\"" + url->substr(0, 80) + "\" is not kept in the history.");
+      problem("\"" + std::string(Utf8Prefix(*url, 80)) +
+              "\" is not kept in the history.");
       continue;
     }
     const std::string* title = ScalarOf(entry, "title");
     const std::string title_text =
-        title ? title->substr(0, kMaxTitleBytes) : std::string();
+        title ? std::string(Utf8Prefix(*title, kMaxTitleBytes)) : std::string();
     const YamlNode* page_visits =
         entry.kind == YamlNode::Kind::kMap ? entry.Find("visits") : nullptr;
     if (!page_visits || page_visits->kind != YamlNode::Kind::kSequence ||
         page_visits->items.size() > kMaxVisitsPerPage) {
-      problem("\"" + url->substr(0, 80) + "\" has no valid visits.");
+      problem("\"" + std::string(Utf8Prefix(*url, 80)) +
+              "\" has no valid visits.");
       continue;
     }
     std::size_t taken = 0;
@@ -184,7 +188,7 @@ ProfileHistoryImport ImportProfileHistory(
           how ? TransitionFromName(*how)
               : std::optional(VisitTransition::kOther);
       if (!time || *time <= 0 || !transition) {
-        problem("an invalid visit of \"" + url->substr(0, 80) +
+        problem("an invalid visit of \"" + std::string(Utf8Prefix(*url, 80)) +
                 "\" was skipped.");
         continue;
       }
