@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/config_file.h"
 #include "core/settings_file.h"
 #include "core/settings_schema.h"
 #include "core/shortcuts.h"
@@ -221,6 +222,10 @@ std::optional<Error> ProfileRegistry::UpdateProfile(std::string_view id,
   if (std::optional<Error> problem = CheckName(name, id)) {
     return problem;
   }
+  if (std::optional<Error> problem =
+          CheckConfigFileReadable(ProfileSettingsPath(id))) {
+    return problem;
+  }
   // Keep the other values of the file as they are.
   LoadedSettings loaded =
       LoadSettingsFile(ProfileSettingsPath(id), SettingScope::kProfile);
@@ -254,6 +259,10 @@ std::optional<Error> ProfileRegistry::SetShowManagerAtStartup(bool show) {
 
 std::optional<Error> ProfileRegistry::SetGlobalSetting(std::string_view key,
                                                        SettingValue value) {
+  if (std::optional<Error> problem =
+          CheckConfigFileReadable(data_dir_ / kSettingsFile)) {
+    return problem;
+  }
   // Keep the other values of the file as they are.
   LoadedSettings loaded =
       LoadSettingsFile(data_dir_ / kSettingsFile, SettingScope::kGlobal);
@@ -283,6 +292,10 @@ std::optional<Error> ProfileRegistry::SetProfileSetting(std::string_view id,
         return problem;
       }
     }
+  }
+  if (std::optional<Error> problem =
+          CheckConfigFileReadable(ProfileSettingsPath(id))) {
+    return problem;
   }
   LoadedSettings loaded =
       LoadSettingsFile(ProfileSettingsPath(id), SettingScope::kProfile);

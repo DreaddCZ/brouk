@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/config_file.h"
 #include "core/url_pattern.h"
 #include "core/yaml_io.h"
 
@@ -218,6 +219,9 @@ LinkRoutingConfig LoadLinkRouting(const std::filesystem::path& path,
 
 std::optional<Error> SaveLinkRouting(const std::filesystem::path& path,
                                      const LinkRoutingConfig& config) {
+  if (std::optional<Error> problem = CheckConfigFileReadable(path)) {
+    return problem;
+  }
   std::string yaml = EmitYaml(LinkRoutingToYaml(config));
   if (yaml.empty()) {
     return Error{"The link routing rules could not be written."};

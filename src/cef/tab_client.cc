@@ -759,20 +759,23 @@ void TabClient::ShowDialog(const JsDialogRequest& request,
                            const CefRefPtr<CefJSDialogCallback>& callback) {
   pending_dialog_ = callback;
   CefRefPtr<TabClient> self(this);
-  bool counts_for_spam = request.kind != JsDialogRequest::Kind::kBeforeUnload;
+  const bool leaving = request.kind == JsDialogRequest::Kind::kBeforeUnload;
   delegate_->ShowJsDialog(
-      request, [self, callback, counts_for_spam](
-                   bool ok, const std::string& input, bool suppress_more) {
+      request, [self, callback, leaving](bool ok, const std::string& input,
+                                         bool suppress_more) {
         CEF_REQUIRE_UI_THREAD();
         // Ignore answers to a dialog that was already reset by navigation.
         if (self->pending_dialog_ != callback) {
           return;
         }
         self->pending_dialog_ = nullptr;
-        if (counts_for_spam) {
+        if (!leaving) {
           self->dialog_guard_.OnDialogClosed(suppress_more);
         }
         callback->Continue(ok, input);
+        if (leaving && !ok && self->delegate_) {
+          self->delegate_->OnLeaveSiteCancelled();
+        }
       });
 }
 

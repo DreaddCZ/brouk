@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -106,6 +109,27 @@ TEST(LinkRoutingRulesTest, SavesAndLoads) {
   EXPECT_FALSE(SaveLinkRouting(path, config));
   EXPECT_EQ(LoadLinkRouting(path, problems), config);
   EXPECT_TRUE(problems.empty());
+  std::filesystem::remove_all(dir);
+}
+
+// A typo made by hand must not cost the user their rules: the file loads as
+// empty, and saving from the settings page would write that over it.
+TEST(LinkRoutingRulesTest, DoesNotSaveOverAFileWithAnError) {
+  const std::filesystem::path dir =
+      std::filesystem::temp_directory_path() / "brouk-link-routing-error-test";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  const std::filesystem::path path = dir / "link-routing.yaml";
+  const std::string text = "rules:\n  - pattern: a.example\n    profiles: [p-a";
+  std::ofstream(path, std::ios::binary) << text;
+
+  const std::optional<Error> error = SaveLinkRouting(path, {});
+  ASSERT_TRUE(error);
+  EXPECT_NE(error->message.find("link-routing.yaml"), std::string::npos)
+      << error->message;
+  std::ifstream file(path, std::ios::binary);
+  EXPECT_EQ(std::string(std::istreambuf_iterator<char>(file), {}), text);
+  file.close();
   std::filesystem::remove_all(dir);
 }
 

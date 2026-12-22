@@ -32,6 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
                             wantsPopup:(const brouk::PopupRequest&)request;
 - (void)tab:(BRTab*)tab popupAborted:(int)popupId;
 - (void)tabCloseReady:(BRTab*)tab;
+// A close asked for with requestClose ended with the user staying on the
+// page ("Leave site?"): the tab stays, and may be closed again.
+- (void)tabCloseCancelled:(BRTab*)tab;
 - (void)tabDidClose:(BRTab*)tab;
 - (BOOL)tab:(BRTab*)tab handleUnhandledKeyEvent:(NSEvent*)event;
 // YES keeps keyboard focus out of the page when it starts loading (the

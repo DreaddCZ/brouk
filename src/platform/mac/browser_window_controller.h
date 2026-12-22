@@ -154,6 +154,9 @@ NS_ASSUME_NONNULL_BEGIN
             closedTab:(brouk::ClosedTab)tab;
 - (void)browserWindow:(BRBrowserWindowController*)controller
     closedWindowWithTabs:(std::vector<brouk::ClosedTab>)tabs;
+// A page kept its tab open ("Leave site?"), and with it its window: if Brouk
+// was quitting, it is not any more.
+- (void)browserWindowCloseCancelled;
 // Tabs, pages, order or the window frame changed: the saved session (015)
 // is updated soon.
 - (void)browserWindowSessionChanged;

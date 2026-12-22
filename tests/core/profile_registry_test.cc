@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <system_error>
 
@@ -26,7 +28,11 @@ class ProfileRegistryTest : public testing::Test {
   }
   void Write(const std::filesystem::path& relative, const std::string& text) {
     std::filesystem::create_directories((dir_ / relative).parent_path());
-    std::ofstream(dir_ / relative) << text;
+    std::ofstream(dir_ / relative, std::ios::binary) << text;
+  }
+  std::string Read(const std::filesystem::path& relative) {
+    std::ifstream file(dir_ / relative, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), {}};
   }
 
   std::filesystem::path dir_;
@@ -223,6 +229,37 @@ TEST_F(ProfileRegistryTest, SettingSingleValues) {
   again.Load();
   EXPECT_EQ(again.global_settings().GetString("search.engine"), "bing");
   EXPECT_EQ(again.Find(work.value())->color, "red");
+}
+
+// A typo made by hand must not cost the user their settings: the file loads
+// as the defaults, and a change in the app (even the size of the developer
+// tools) would write those over it.
+TEST_F(ProfileRegistryTest, DoesNotSaveOverAFileWithAnError) {
+  const std::string global = "search:\n  engine: bing\n  broken: [oops\n";
+  const std::string profile = "profile:\n  name: [oops\n";
+  Write("settings.yaml", global);
+  Write("profiles/default/settings.yaml", profile);
+  ProfileRegistry registry(dir_);
+  registry.Load();
+  EXPECT_EQ(registry.problems().size(), 2u);
+
+  const std::optional<Error> error =
+      registry.SetGlobalSetting("appearance.theme", std::string("dark"));
+  ASSERT_TRUE(error);
+  EXPECT_NE(error->message.find("line "), std::string::npos) << error->message;
+  EXPECT_EQ(registry.global_settings().GetString("appearance.theme"), "system");
+  EXPECT_TRUE(registry.SetProfileSetting("default", "profile.color",
+                                         std::string("red")));
+  EXPECT_TRUE(registry.UpdateProfile("default", "Home", "red"));
+  EXPECT_EQ(Read("settings.yaml"), global);
+  EXPECT_EQ(Read("profiles/default/settings.yaml"), profile);
+
+  // Corrected, it can be changed again and keeps its values.
+  Write("settings.yaml", "search:\n  engine: bing\n");
+  registry.Load();
+  EXPECT_FALSE(
+      registry.SetGlobalSetting("appearance.theme", std::string("dark")));
+  EXPECT_EQ(registry.global_settings().GetString("search.engine"), "bing");
 }
 
 TEST_F(ProfileRegistryTest, ReplaceGlobalSettings) {

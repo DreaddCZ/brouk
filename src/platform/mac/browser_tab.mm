@@ -70,6 +70,7 @@ NSString* StripFragment(NSString* url) {
 - (void)dismissJsDialog;
 - (void)showHttpAuthDialog:(const brouk::HttpAuthDialog&)dialog
                       done:(brouk::HttpAuthDone)done;
+- (void)handleLeaveSiteCancelled;
 - (void)handleRendererGone:(brouk::RendererGoneReason)reason
                  errorCode:(NSString*)errorCode;
 - (void)handleProxyConnectionFailed:(const std::string&)url;
@@ -160,6 +161,7 @@ class TabDelegateBridge : public TabClientDelegate {
     [tab_ showJsDialog:request done:std::move(done)];
   }
   void DismissJsDialog() override { [tab_ dismissJsDialog]; }
+  void OnLeaveSiteCancelled() override { [tab_ handleLeaveSiteCancelled]; }
   void OnRendererGone(RendererGoneReason reason,
                       const std::string& error_code) override {
     [tab_ handleRendererGone:reason errorCode:ToNSString(error_code)];
@@ -1235,6 +1237,14 @@ class TabInternalPageBridge : public InternalPageDelegate {
 - (void)dismissJsDialog {
   [_dialog dismiss];
   _dialog = nil;
+}
+
+- (void)handleLeaveSiteCancelled {
+  if (!_isClosing) {
+    return;  // Only a navigation was cancelled.
+  }
+  _isClosing = NO;
+  [_delegate tabCloseCancelled:self];
 }
 
 // Tab-modal as in Chrome; a newer request replaces an open dialog (its

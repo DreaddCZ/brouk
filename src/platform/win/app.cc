@@ -785,17 +785,13 @@ BrowserWindow* App::FrontWindow() const {
 }
 
 void App::OnTabClosedToReopen(ClosedTab tab) {
-  if (!quitting_ && !frozen_session_) {
-    closed_tabs_.AddTab(std::move(tab));
-  }
+  // Also while exiting: a page may still keep Brouk open ("Leave site?").
+  closed_tabs_.AddTab(std::move(tab));
 }
 
 void App::OnWindowClosedToReopen(std::int64_t window_id,
                                  std::vector<ClosedTab> tabs) {
-  // Quitting (the last window, or Exit) adds nothing, as on macOS.
-  if (!quitting_ && !frozen_session_) {
-    closed_tabs_.AddWindow(window_id, std::move(tabs));
-  }
+  closed_tabs_.AddWindow(window_id, std::move(tabs));
 }
 
 const std::deque<ClosedEntry>& App::RecentlyClosed() {
@@ -954,6 +950,23 @@ bool App::OnWindowClosing(BrowserWindow& window) {
   frozen_session_ = std::move(session);
   SaveSessionFile(*frozen_session_);
   return true;
+}
+
+// "Leave site?" was answered with Cancel. Brouk goes on with the windows still
+// open; the others can be reopened (Ctrl+Shift+T).
+void App::OnWindowCloseCancelled(BrowserWindow& window) {
+  CEF_REQUIRE_UI_THREAD();
+  if (quitting_) {
+    return;
+  }
+  std::erase_if(closing_windows_, [&window](const ClosingWindow& closing) {
+    return closing.window == &window;
+  });
+  // A later exit is an ordinary one, without what this one was for.
+  restart_to_update_ = false;
+  import_at_exit_.reset();
+  frozen_session_.reset();
+  OnSessionChanged();
 }
 
 void App::SaveSessionAtQuit() {

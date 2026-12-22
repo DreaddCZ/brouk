@@ -38,6 +38,9 @@ class TabHost {
   // The browser is gone (after Close() or a page that closed itself). The
   // host deletes the tab, later (not from inside this call).
   virtual void OnTabClosed(Tab& tab) = 0;
+  // After Close() the user stayed on the page ("Leave site?"): the tab stays
+  // and may be closed again.
+  virtual void OnTabCloseCancelled(Tab& tab) = 0;
   // The page opens a popup or a link in a new tab: where to put it, or
   // nullopt to block it (TabClientDelegate::OnBeforePopup).
   virtual std::optional<PopupHost> OnTabPopup(Tab& opener,
@@ -326,6 +329,7 @@ class Tab final : public TabClientDelegate,
   void OnPopupAborted(int popup_id) override;
   void ShowJsDialog(const JsDialogRequest& request, JsDialogDone done) override;
   void DismissJsDialog() override;
+  void OnLeaveSiteCancelled() override;
   void OnProxyConnectionFailed(const std::string& url) override;
   void OnRendererGone(RendererGoneReason reason,
                       const std::string& error_code) override;

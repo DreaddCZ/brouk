@@ -24,6 +24,8 @@ build/debug-x86_64/Brouk.app/Contents/MacOS/brouk $(for i in $(seq 1 30); do ech
 15. **Duplicate**. Expected: the same address opens in a new tab right after it, same profile.
 16. In a group with a pinned tab and five other tabs, right-click the third normal tab → **Close Tabs to the Right**, then **Close Tabs to the Left**, then **Close Other Tabs**. Expected: only tabs of that group close, the pinned tab always stays, and tabs of other profiles' groups are untouched. Items with nothing to close are greyed out.
 17. A page with a "Leave site?" prompt among the closed tabs. Expected: the prompt appears for that tab; the others close.
+36. Open `docs/testing/pages/dialogs.html`, tick **Ask before leaving**, close the tab and choose **Cancel**. Expected: the tab stays and works. Close it again: the prompt appears again; **Leave** closes the tab.
+37. With that page in one of two windows, quit Brouk (⌘Q, ⋮ → Exit) and choose **Cancel**. Expected: the window with the page stays, Brouk is usable (new tabs and windows open, links from other apps too), ⇧⌘T / Ctrl+Shift+T brings the closed window back, and quitting again asks again. **Leave** then quits.
 
 ## Tabs that do not fit
 

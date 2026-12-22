@@ -65,6 +65,7 @@ class ProfileRegistry {
 
   // One setting changed (settings page): checked, then written to the file,
   // keeping the file's other values. A profile's name must stay unique.
+  // Refused while the file has a YAML error, which would lose those values.
   std::optional<Error> SetGlobalSetting(std::string_view key,
                                         SettingValue value);
   std::optional<Error> SetProfileSetting(std::string_view id,

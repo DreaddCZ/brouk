@@ -4221,6 +4221,23 @@ void BrowserWindow::OnTabClosed(Tab& tab) {
   }
 }
 
+void BrowserWindow::OnTabCloseCancelled(Tab& tab) {
+  replaced_tabs_.erase(tab.id());
+  if (closing_) {
+    // The window stays open with this tab. Those that closed already become
+    // tabs closed on their own, so each can be reopened.
+    closing_ = false;
+    for (std::size_t i = 0; i < closed_snapshot_.size(); ++i) {
+      if (!tabs_.contains(closed_snapshot_ids_[i])) {
+        owner_.OnTabClosedToReopen(std::move(closed_snapshot_[i]));
+      }
+    }
+    closed_snapshot_.clear();
+    closed_snapshot_ids_.clear();
+  }
+  owner_.OnWindowCloseCancelled(*this);
+}
+
 std::optional<PopupHost> BrowserWindow::OnTabPopup(
     Tab& opener,
     const PopupRequest& request) {
@@ -5429,11 +5446,13 @@ LRESULT BrowserWindow::HandleMessage(UINT message,
           return 0;  // The user kept downloads running.
         }
         closed_snapshot_.clear();
+        closed_snapshot_ids_.clear();
         for (std::size_t i = 0; i < model_.count() && is_normal(); ++i) {
           const Tab* tab = FindTab(model_.id_at(i));
           if (tab && !tab->closing() &&
               !discarded_profiles_.contains(tab->profile())) {
             closed_snapshot_.push_back(ClosedTabFor(*tab, i));
+            closed_snapshot_ids_.push_back(tab->id());
           }
         }
       }

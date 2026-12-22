@@ -200,7 +200,9 @@ NSButton* ToolbarButton(NSString* symbol,
   BRCommandPalette* _palette;
   // Reopen Closed Tab (013): the tabs when the whole window started closing,
   // and the profiles being deleted, whose tabs are not kept.
+  // `_windowSnapshotIds` names the tabs of `_windowSnapshot`, in its order.
   std::vector<brouk::ClosedTab> _windowSnapshot;
+  std::vector<brouk::TabId> _windowSnapshotIds;
   NSArray* _restoreBarTargets;  // Of the "Restore pages?" bar (015).
   // Tabs replaced by another tab (internal page <-> web page): closed
   // without being kept for Reopen Closed Tab.
@@ -1073,10 +1075,12 @@ NSButton* ToolbarButton(NSString* symbol,
 - (void)closeAllTabs {
   if (!_closingWindow) {
     _windowSnapshot.clear();
+    _windowSnapshotIds.clear();
     for (std::size_t i = 0; i < _model->count(); ++i) {
       BRTab* tab = _tabs[@(_model->id_at(i))];
       if (tab && !_discardedProfiles.contains(tab.profileId)) {
         _windowSnapshot.push_back([self closedTabFor:tab atIndex:i]);
+        _windowSnapshotIds.push_back(tab.tabId);
       }
     }
   }
@@ -1611,6 +1615,23 @@ NSButton* ToolbarButton(NSString* symbol,
   if (wasActive) {
     [self focusActiveTab];
   }
+}
+
+- (void)tabCloseCancelled:(BRTab*)tab {
+  _replacedTabs.erase(tab.tabId);
+  if (_closingWindow) {
+    // The window stays open with this tab. Those that closed already become
+    // tabs closed on their own, so each can be reopened.
+    _closingWindow = NO;
+    for (std::size_t i = 0; i < _windowSnapshot.size(); ++i) {
+      if (!_tabs[@(_windowSnapshotIds[i])]) {
+        [_owner browserWindow:self closedTab:std::move(_windowSnapshot[i])];
+      }
+    }
+    _windowSnapshot.clear();
+    _windowSnapshotIds.clear();
+  }
+  [_owner browserWindowCloseCancelled];
 }
 
 - (void)tabDidClose:(BRTab*)tab {
