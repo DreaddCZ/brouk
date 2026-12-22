@@ -608,18 +608,23 @@ void RendererApp::DeliverAdblockAnswer(const CefRefPtr<CefFrame>& frame,
                                        const std::string& json,
                                        const std::string& script) {
   auto it = adblock_receivers_.find(frame->GetIdentifier().ToString());
-  if (it == adblock_receivers_.end() || !it->second.context->Enter()) {
+  if (it == adblock_receivers_.end()) {
+    return;
+  }
+  // A copy: the page may remove its frame meanwhile (see DisplayMediaHandler).
+  const DisplayMediaHandler receiver = it->second;
+  if (!receiver.context->Enter()) {
     return;
   }
   if (!script.empty()) {
     CefRefPtr<CefV8Value> result;
     CefRefPtr<CefV8Exception> exception;
-    it->second.context->Eval(script, "brouk://adblock-scriptlets.js", 0, result,
-                             exception);
+    receiver.context->Eval(script, "brouk://adblock-scriptlets.js", 0, result,
+                           exception);
   }
   CefV8ValueList arguments = {CefV8Value::CreateString(json)};
-  it->second.function->ExecuteFunction(nullptr, arguments);
-  it->second.context->Exit();
+  receiver.function->ExecuteFunction(nullptr, arguments);
+  receiver.context->Exit();
 }
 
 void RendererApp::SetDisplayMediaHandler(CefRefPtr<CefV8Context> context,
@@ -675,10 +680,16 @@ bool RendererApp::OnProcessMessageReceived(
     CefRefPtr<CefListValue> args = message->GetArgumentList();
     auto it = forms_receivers_.find(frame->GetIdentifier().ToString());
     if (args && args->GetSize() == 1 && args->GetType(0) == VTYPE_STRING &&
-        it != forms_receivers_.end() && it->second.context->Enter()) {
-      CefV8ValueList arguments = {CefV8Value::CreateString(args->GetString(0))};
-      it->second.function->ExecuteFunction(nullptr, arguments);
-      it->second.context->Exit();
+        it != forms_receivers_.end()) {
+      // A copy: filling a field runs the page's listeners, which may remove
+      // the frame and with it the entry (see DisplayMediaHandler).
+      const DisplayMediaHandler receiver = it->second;
+      if (receiver.context->Enter()) {
+        CefV8ValueList arguments = {
+            CefV8Value::CreateString(args->GetString(0))};
+        receiver.function->ExecuteFunction(nullptr, arguments);
+        receiver.context->Exit();
+      }
     }
     return true;
   }
@@ -709,14 +720,19 @@ bool RendererApp::OnProcessMessageReceived(
     return true;
   }
   auto it = display_media_handlers_.find(frame->GetIdentifier().ToString());
-  if (it == display_media_handlers_.end() || !it->second.context->Enter()) {
+  if (it == display_media_handlers_.end()) {
+    return true;
+  }
+  // A copy: the page may remove its frame meanwhile (see DisplayMediaHandler).
+  const DisplayMediaHandler receiver = it->second;
+  if (!receiver.context->Enter()) {
     return true;
   }
   CefV8ValueList arguments = {
       CefV8Value::CreateUInt(static_cast<std::uint32_t>(id)),
       CefV8Value::CreateString(source)};
-  it->second.function->ExecuteFunction(nullptr, arguments);
-  it->second.context->Exit();
+  receiver.function->ExecuteFunction(nullptr, arguments);
+  receiver.context->Exit();
   return true;
 }
 
