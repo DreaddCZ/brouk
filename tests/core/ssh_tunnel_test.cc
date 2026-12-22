@@ -78,9 +78,20 @@ TEST_F(SshTunnelTest, Arguments) {
   EXPECT_EQ(SshTunnelArguments(config),
             (std::vector<std::string>{
                 "-N", "-D", "127.0.0.1:50123", "-o", "ExitOnForwardFailure=yes",
-                "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3",
-                "-o", "ConnectTimeout=20", "-i", "~/.ssh/client_a", "-p",
+                "-i", "~/.ssh/client_a", "-o", "ServerAliveInterval=30", "-o",
+                "ServerAliveCountMax=3", "-o", "ConnectTimeout=20", "-p",
                 "2222", "--", "me@jump.example.com"}));
+}
+
+// ssh keeps the first value given for an option.
+TEST_F(SshTunnelTest, UserOptionsComeBeforeTheDefaults) {
+  SshTunnelConfig config = Config();
+  config.options = {"-o", "ServerAliveInterval=77"};
+  const std::vector<std::string> args = SshTunnelArguments(config);
+  const auto user = std::ranges::find(args, "ServerAliveInterval=77");
+  const auto standard = std::ranges::find(args, "ServerAliveInterval=30");
+  ASSERT_NE(user, args.end());
+  EXPECT_LT(user - args.begin(), standard - args.begin());
 }
 
 TEST_F(SshTunnelTest, ConnectsWhenThePortOpens) {

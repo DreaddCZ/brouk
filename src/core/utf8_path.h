@@ -17,6 +17,8 @@ namespace brouk {
 std::string PathToUtf8(const std::filesystem::path& path);
 // An empty path for text that is not valid UTF-8.
 std::filesystem::path PathFromUtf8(std::string_view text);
+// The path in environment variable `name` (ASCII); empty if it is not set.
+std::filesystem::path PathFromEnvironment(std::string_view name);
 
 }  // namespace brouk
 

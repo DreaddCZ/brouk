@@ -5,6 +5,8 @@
 #include <system_error>
 #include <vector>
 
+#include "core/utf8_path.h"
+
 namespace brouk {
 
 namespace {
@@ -41,7 +43,7 @@ std::string_view Trimmed(std::string_view text) {
 Error FileError(std::string_view what,
                 const std::filesystem::path& path,
                 const std::error_code& error) {
-  return Error{std::string(what) + " " + path.string() + ": " +
+  return Error{std::string(what) + " " + PathToUtf8(path) + ": " +
                error.message()};
 }
 
@@ -106,7 +108,7 @@ std::string_view DataImportRequestText(DataImportMode mode) {
 bool SkippedByDataImport(const std::filesystem::path& relative) {
   std::vector<std::string> parts;
   for (const std::filesystem::path& part : relative) {
-    parts.push_back(part.string());
+    parts.push_back(PathToUtf8(part));
   }
   if (parts.empty()) {
     return false;
@@ -138,10 +140,10 @@ std::optional<Error> CopyDataFolder(const std::filesystem::path& from,
                                     const std::filesystem::path& to) {
   std::error_code error;
   if (!std::filesystem::is_directory(from, error)) {
-    return Error{"There is no data folder " + from.string()};
+    return Error{"There is no data folder " + PathToUtf8(from)};
   }
   if (std::filesystem::exists(to, error)) {
-    return Error{"The folder " + to.string() + " is in the way"};
+    return Error{"The folder " + PathToUtf8(to) + " is in the way"};
   }
   std::optional<Error> failed = CopyTree(from, to, {});
   if (failed) {
@@ -187,7 +189,8 @@ std::optional<Error> CopyDataKeys(const std::filesystem::path& data,
     for (const std::filesystem::directory_iterator end; it != end;
          it.increment(error)) {
       if (it->is_directory(error)) {
-        accounts.push_back(PasswordKeyAccount(it->path().filename().string()));
+        accounts.push_back(
+            PasswordKeyAccount(PathToUtf8(it->path().filename())));
       }
     }
   }

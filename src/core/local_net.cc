@@ -13,6 +13,7 @@
 #include <afunix.h>
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -33,6 +34,7 @@
 #include <vector>
 
 #include "core/crypto.h"
+#include "core/utf8_path.h"
 
 namespace brouk {
 
@@ -63,6 +65,15 @@ bool StartWinsock() {
   return started;
 }
 
+bool SetNonBlocking(NativeSocket s) {
+  u_long on = 1;
+  return ioctlsocket(s, FIONBIO, &on) == 0;
+}
+
+bool ConnectPending() {
+  return WSAGetLastError() == WSAEWOULDBLOCK;
+}
+
 int SendFlags() {
   return 0;
 }
@@ -87,6 +98,15 @@ int PollOne(NativeSocket s, short events, int timeout_ms) {
 
 bool StartWinsock() {
   return true;
+}
+
+bool SetNonBlocking(NativeSocket s) {
+  const int flags = fcntl(s, F_GETFL, 0);
+  return flags >= 0 && fcntl(s, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+bool ConnectPending() {
+  return errno == EINPROGRESS;
 }
 
 int SendFlags() {
@@ -154,7 +174,8 @@ sockaddr_in Loopback(int port) {
 std::optional<sockaddr_un> UnixAddress(const std::filesystem::path& path) {
   sockaddr_un address{};
   address.sun_family = AF_UNIX;
-  const std::string text = path.string();
+  // UTF-8 on Windows too.
+  const std::string text = PathToUtf8(path);
   if (text.empty() || text.size() >= sizeof(address.sun_path)) {
     return std::nullopt;
   }
@@ -268,17 +289,33 @@ bool IsLocalPortOpen(int port) {
   if (!s.valid()) {
     return false;
   }
-  // A connection to the loopback address is accepted or refused at once.
+  // An open loopback port accepts at once. A closed one refuses at once on
+  // macOS and Linux, but Windows tries again for two seconds, and the caller
+  // is the UI thread: hence the short wait.
+  constexpr int kWaitMs = 100;
+  if (!SetNonBlocking(s.get())) {
+    return false;
+  }
   const sockaddr_in address = Loopback(port);
-  return connect(s.get(), reinterpret_cast<const sockaddr*>(&address),
-                 sizeof(address)) == 0;
+  if (connect(s.get(), reinterpret_cast<const sockaddr*>(&address),
+              sizeof(address)) == 0) {
+    return true;
+  }
+  if (!ConnectPending() || PollOne(s.get(), POLLOUT, kWaitMs) <= 0) {
+    return false;
+  }
+  int error = 0;
+  socklen_t size = sizeof(error);
+  return getsockopt(s.get(), SOL_SOCKET, SO_ERROR,
+                    reinterpret_cast<char*>(&error), &size) == 0 &&
+         error == 0;
 }
 
 Result<std::unique_ptr<LocalSocketServer>> ListenLocalSocket(
     const std::filesystem::path& path) {
   const std::optional<sockaddr_un> address = UnixAddress(path);
   if (!address) {
-    return Error{"Socket path is too long: " + path.string()};
+    return Error{"Socket path is too long: " + PathToUtf8(path)};
   }
   Socket s = NewSocket(AF_UNIX);
   if (!s.valid()) {
@@ -289,7 +326,7 @@ Result<std::unique_ptr<LocalSocketServer>> ListenLocalSocket(
   if (bind(s.get(), reinterpret_cast<const sockaddr*>(&*address),
            sizeof(*address)) != 0 ||
       listen(s.get(), 8) != 0) {
-    return Error{"Could not listen on " + path.string()};
+    return Error{"Could not listen on " + PathToUtf8(path)};
   }
   return std::unique_ptr<LocalSocketServer>(
       std::make_unique<SocketServer>(std::move(s), path));
@@ -299,7 +336,7 @@ Result<std::unique_ptr<LocalConnection>> ConnectLocalSocket(
     const std::filesystem::path& path) {
   const std::optional<sockaddr_un> address = UnixAddress(path);
   if (!address) {
-    return Error{"Socket path is too long: " + path.string()};
+    return Error{"Socket path is too long: " + PathToUtf8(path)};
   }
   Socket s = NewSocket(AF_UNIX);
   if (!s.valid() ||
@@ -328,7 +365,7 @@ Result<std::filesystem::path> MakePrivateFolder(std::string_view prefix) {
   }
   std::filesystem::path folder = temp / name;
   if (!std::filesystem::create_directory(folder, error) || error) {
-    return Error{"Could not create " + folder.string()};
+    return Error{"Could not create " + PathToUtf8(folder)};
   }
   return folder;
 #else
@@ -337,7 +374,7 @@ Result<std::filesystem::path> MakePrivateFolder(std::string_view prefix) {
   buffer.push_back('\0');
   // mkdtemp creates the folder with mode 0700.
   if (mkdtemp(buffer.data()) == nullptr) {
-    return Error{"Could not create a folder in " + temp.string()};
+    return Error{"Could not create a folder in " + PathToUtf8(temp)};
   }
   return std::filesystem::path(buffer.data());
 #endif

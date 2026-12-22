@@ -1,11 +1,16 @@
 #include "core/utf8_path.h"
 
 #include <filesystem>
+#include <fstream>
+#include <memory>
+#include <optional>
 #include <string>
 #include <system_error>
 
 #include <gtest/gtest.h>
 
+#include "core/data_folder_import.h"
+#include "core/local_net.h"
 #include "core/sqlite_db.h"
 
 namespace brouk {
@@ -45,6 +50,39 @@ TEST(Utf8PathTest, SqliteOpensInNonAsciiFolder) {
   }
   EXPECT_TRUE(std::filesystem::exists(folder / "test.db", error));
   std::filesystem::remove_all(folder, error);
+}
+
+// The ssh tunnel's password questions (017) and the data import (032) both
+// use folders below the user's own.
+TEST(Utf8PathTest, SocketAndDataImportInNonAsciiFolder) {
+  std::error_code error;
+  const std::filesystem::path folder =
+      std::filesystem::temp_directory_path(error) /
+      PathFromUtf8("b-\xC5\x99\xE6\x97\xA5");
+  std::filesystem::create_directories(folder / "from" / "web", error);
+  ASSERT_FALSE(error) << error.message();
+  {
+    Result<std::unique_ptr<LocalSocketServer>> server =
+        ListenLocalSocket(folder / "s");
+    ASSERT_TRUE(server) << server.error().message;
+    EXPECT_TRUE(ConnectLocalSocket(folder / "s"));
+  }
+  const std::string name = "\xC5\x99\xE6\x97\xA5.txt";
+  std::ofstream(folder / "from" / PathFromUtf8(name)) << "text";
+  EXPECT_FALSE(CopyDataFolder(folder / "from", folder / "to"));
+  EXPECT_TRUE(
+      std::filesystem::exists(folder / "to" / PathFromUtf8(name), error));
+  // The error names the folder.
+  const std::optional<Error> missing =
+      CopyDataFolder(folder / PathFromUtf8(name), folder / "other");
+  ASSERT_TRUE(missing);
+  EXPECT_NE(missing->message.find(name), std::string::npos);
+  std::filesystem::remove_all(folder, error);
+}
+
+TEST(Utf8PathTest, PathFromEnvironment) {
+  EXPECT_FALSE(PathFromEnvironment("PATH").empty());
+  EXPECT_TRUE(PathFromEnvironment("BROUK_TEST_NOT_SET").empty());
 }
 
 }  // namespace

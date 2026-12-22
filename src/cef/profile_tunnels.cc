@@ -74,7 +74,7 @@ SshTunnelConfig ProfileTunnels::MakeConfig(const ProfileProxySettings& settings,
   config.options = settings.ssh_options;
   config.local_port = local_port;
   config.environment = {
-      {"SSH_ASKPASS", askpass_program_.string()},
+      {"SSH_ASKPASS", PathToUtf8(askpass_program_)},
       // OpenSSH 8.4 and later: always ask through the program, never on a
       // terminal (Brouk has none).
       {"SSH_ASKPASS_REQUIRE", "force"},
@@ -82,7 +82,7 @@ SshTunnelConfig ProfileTunnels::MakeConfig(const ProfileProxySettings& settings,
   };
   if (askpass_) {
     config.environment.emplace_back(std::string(kAskpassSocketVariable),
-                                    askpass_->socket_path().string());
+                                    PathToUtf8(askpass_->socket_path()));
   }
 #if defined(_WIN32)
   // Older OpenSSH (Windows' 8.1) uses SSH_ASKPASS only with a DISPLAY.
