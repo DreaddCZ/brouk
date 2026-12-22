@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "core/password_forms.h"
+#include "core/utf8_text.h"
 #include "core/web_origin.h"
 #include "include/cef_process_message.h"
 #include "include/wrapper/cef_helpers.h"
@@ -18,7 +19,7 @@ std::string FrameId(const CefRefPtr<CefFrame>& frame) {
 }
 
 std::string Shorten(const std::string& text) {
-  return text.size() > 60 ? text.substr(0, 57) + "…" : text;
+  return text.size() > 60 ? std::string(Utf8Prefix(text, 57)) + "…" : text;
 }
 
 }  // namespace
