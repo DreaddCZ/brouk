@@ -39,8 +39,8 @@ approved by the user 2026-10-23; nothing of it ships in the app), with its
 dependencies argparse, entities, linkify-it, mdurl, punycode.js and uc.micro
 (MIT/BSD-2-Clause/Python-2.0 for argparse), pinned in the same lockfile. The only package the
 pages use at run time is the password strength estimate of the passwords page
-(008, approved by the user 2026-10-24): `@zxcvbn-ts/core` 4.3.0,
-`@zxcvbn-ts/language-common` 4.2.0 and `@zxcvbn-ts/language-en` 4.1.2 (MIT),
+(008, approved by the user 2026-10-24): `@zxcvbn-ts/core` 4.2.0,
+`@zxcvbn-ts/language-common` 4.1.3 and `@zxcvbn-ts/language-en` 4.1.1 (MIT),
 with their dependencies `@zxcvbn-ts/dictionary-compression` 3.0.1 and
 `fastest-levenshtein` 1.0.16 (MIT), pinned in the same lockfile and copied
 into the page by `scripts/vendor_modules.mjs`.
