@@ -2,6 +2,30 @@
 
 What changed in each release of Brouk. Written by `scripts/release` (spec 019).
 
+## 0.8.2 – 2026-12-27
+
+### Changed
+
+- SSH tunnels accept only plain host names as jump hosts, for better security.
+- Your own SSH options now take priority over Brouk's defaults.
+
+### Fixed
+
+- A tab can be closed again after you cancel "Leave site?". Cancelling also properly stops quitting the browser or restarting for an update.
+- Brouk no longer overwrites a settings, link routing or request rules file that contains a YAML error, so your settings are not lost.
+- Copied passwords stay out of clipboard histories on macOS. On Windows, copied links are no longer treated as secret.
+- The key icon no longer shows an empty save password prompt after you have answered it.
+- Fixed a possible crash when filling in a form on pages that remove part of themselves during filling.
+- Bitwarden: an open vault stays open after a mistyped password, and the Bitwarden CLI now runs with the correct PATH on Windows.
+- Windows: Copy Image now works, and you can leave a page that is paused.
+- Windows: waiting for an SSH tunnel no longer freezes the browser.
+- Windows: SSH tunnels and data import no longer crash when your user folder name contains special characters.
+- New tabs stay in the profile group of the tab that opened them.
+- The blocked popup notice appears only when a popup was really blocked.
+- A download whose first save to the history failed is now saved on the next update.
+- Long text with accented letters or emoji is shortened correctly and no longer disappears on macOS, including in autofill labels.
+- Developer tools now recognise the system you are using.
+
 ## 0.8.1 – 2026-12-17
 
 ### New
