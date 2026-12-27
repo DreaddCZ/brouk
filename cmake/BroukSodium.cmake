@@ -10,7 +10,7 @@
 include(FetchContent)
 FetchContent_Declare(sodium
   URL https://download.libsodium.org/libsodium/releases/libsodium-1.0.23.tar.gz
-  URL_HASH SHA256=3d2f0e57f91774f36cc4d71d698a8f5c585ba7f94fe0ecf721cb82e4d6a11a86
+  URL_HASH SHA256=7a43b97568d3a6b6dbfe1ccef8f13a7a0a04d8ec06499c0353014d5bfe47adf4
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(sodium)
 find_package(Threads REQUIRED)
