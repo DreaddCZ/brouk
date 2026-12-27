@@ -9,6 +9,8 @@
 #include <system_error>
 #include <vector>
 
+#include "core/utf8_text.h"
+
 namespace brouk {
 
 namespace {
@@ -302,7 +304,7 @@ HtmlImportResult ImportBookmarksHtml(BookmarkModel& model,
       std::string title = DecodeText(html.substr(i, end - i));
       i = end;
       if (title.size() > BookmarkModel::kMaxNameBytes) {
-        title.resize(BookmarkModel::kMaxNameBytes);
+        title.resize(Utf8Prefix(title, BookmarkModel::kMaxNameBytes).size());
       }
       std::int64_t added = Seconds(Attribute(attributes, "ADD_DATE"), now);
       if (folder) {

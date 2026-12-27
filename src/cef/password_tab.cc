@@ -319,7 +319,8 @@ void PasswordTab::Fill(const std::string& frame_id,
   if (manager_->options().copy_totp && !entry.totp.empty() &&
       form.Has(LoginFieldKind::kPassword)) {
     if (std::optional<TotpSecret> secret = ParseTotpSecret(entry.totp)) {
-      delegate_->CopyTextToClipboard(TotpCode(*secret, Now()));
+      delegate_->CopyTextToClipboard(TotpCode(*secret, Now()),
+                                     /*secret=*/true);
     }
   }
 }

@@ -165,6 +165,10 @@ TEST(BitwardenSourceTest, UnlockFindAndLock) {
   EXPECT_TRUE(f.source.unlocked());
   EXPECT_EQ(f.source.session(), "session-1");
   EXPECT_EQ(f.source.CheckStatus().state, BitwardenSource::State::kUnlocked);
+  // Asked for the password again (an item's "re-prompt") and mistyped: the
+  // vault stays open.
+  EXPECT_TRUE(f.source.Unlock("wrong", 5));
+  EXPECT_TRUE(f.source.unlocked());
   PasswordMatches matches = f.source.Find("https://shop.example.com/", 10);
   ASSERT_EQ(matches.exact.size(), 1U);
   EXPECT_EQ(matches.exact[0].password, "pw-a");

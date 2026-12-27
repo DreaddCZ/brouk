@@ -7,6 +7,7 @@
 #include "core/crypto.h"
 #include "core/json.h"
 #include "core/utf8_path.h"
+#include "core/utf8_text.h"
 
 namespace brouk {
 
@@ -90,7 +91,7 @@ std::string FailureMessage(const ProcessOutput& output) {
   if (!error.empty()) {
     message = error;
   }
-  return std::string(message.substr(0, 300));
+  return std::string(Utf8Prefix(message, 300));
 }
 
 Error ErrorOf(const ProcessOutput& output) {

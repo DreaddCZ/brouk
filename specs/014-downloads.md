@@ -138,3 +138,4 @@ None.
   - The Downloads stack bounces through the `com.apple.DownloadFileFinished` distributed notification, as Chrome does. The Dock badge shows the number of running downloads, the progress bar their combined progress (indeterminate when a size is unknown).
   - Shortcut ⌥⌘L (`shortcuts.show_downloads`); the interim download notice of 012 is removed.
 - 2026-10-26 (user's decision): spec set to `done`; the acceptance criteria are tested by the beta testers.
+- 2026-12-22 (bug fix): a download whose first save to the history failed was never saved later; the next update now tries again.

@@ -101,6 +101,7 @@ add_executable(brouk_core_tests
   core/url_display_test.cc
   core/url_pattern_test.cc
   core/utf8_path_test.cc
+  core/utf8_text_test.cc
   core/visit_forwarding_test.cc
   core/web_origin_test.cc
   core/window_frame_test.cc

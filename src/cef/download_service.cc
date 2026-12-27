@@ -141,12 +141,15 @@ void DownloadService::Save(std::uint32_t cef_id) {
           return;
         }
         auto entry = session_.find(cef_id);
-        if (entry == session_.end() || !first || *id == 0) {
+        if (entry == session_.end() || !first) {
           return;
         }
         Live& saved = entry->second;
-        saved.record.id = *id;
         saved.save_pending = false;
+        if (*id == 0) {
+          return;  // Not saved: the next update tries again.
+        }
+        saved.record.id = *id;
         // Updates that came in meanwhile.
         Save(cef_id);
       });

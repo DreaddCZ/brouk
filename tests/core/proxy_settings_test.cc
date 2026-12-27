@@ -125,6 +125,23 @@ TEST(ProxySettingsTest, SshOptionsAllowOnlySafeOnes) {
   EXPECT_TRUE(ParseSshOptions("").ok());
 }
 
+// ssh runs the jump host through a shell (as its ProxyCommand).
+TEST(ProxySettingsTest, SshJumpHostsAreHostsOnly) {
+  for (const char* text :
+       {"-J a.example.com", "-J me@a.example.com:2222,b.example.com",
+        "-J me@[2001:db8::1]:22", "-J [2001:db8::1]",
+        "-J ssh://me@a.example.com:22/", "-o ProxyJump=me@a.example.com",
+        "-oProxyJump=none"}) {
+    EXPECT_TRUE(ParseSshOptions(text).ok()) << text;
+  }
+  for (const char* text :
+       {"-J $(evil)", "-J a;evil", "-J a.example.com,`evil`", "-J a|evil@b",
+        "-J a:22x", "-J a,,b", "-J a:", "-J a&b", "-o ProxyJump=$(evil)",
+        "-oProxyJump=a;evil"}) {
+    EXPECT_FALSE(ParseSshOptions(text).ok()) << text;
+  }
+}
+
 TEST(ProxySettingsTest, SshOptionsRejectCommands) {
   for (const char* text :
        {"-o ProxyCommand=nc %h %p", "-oProxyCommand=evil",

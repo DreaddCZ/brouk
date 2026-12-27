@@ -19,6 +19,7 @@
 #include "core/external_protocol.h"
 #include "core/page_events.h"
 #include "core/proxy_settings.h"
+#include "core/utf8_text.h"
 #include "core/visit_forwarding.h"
 #include "core/web_origin.h"
 #include "include/cef_image.h"
@@ -354,8 +355,10 @@ void TabClient::AddAutofillMenu(const CefRefPtr<CefContextMenuParams>& params,
           continue;
         }
         values->AddItem(
-            next, std::string(AutofillFieldLabel(field)) + ": " +
-                      (value.size() > 50 ? value.substr(0, 47) + "…" : value));
+            next,
+            std::string(AutofillFieldLabel(field)) + ": " +
+                (value.size() > 50 ? std::string(Utf8Prefix(value, 47)) + "…"
+                                   : value));
         autofill_menu_values_[next++] = value;
       }
     }
@@ -419,10 +422,10 @@ bool TabClient::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
       delegate_->OpenUrl(source, OpenDisposition::kNewBackgroundTab);
       break;
     case MenuCommand::kCopyLinkAddress:
-      delegate_->CopyTextToClipboard(link);
+      delegate_->CopyTextToClipboard(link, /*secret=*/false);
       break;
     case MenuCommand::kCopyImageAddress:
-      delegate_->CopyTextToClipboard(source);
+      delegate_->CopyTextToClipboard(source, /*secret=*/false);
       break;
     case MenuCommand::kCopyImage:
       CopyImageAt(browser, source);
@@ -458,7 +461,8 @@ bool TabClient::OnContextMenuCommand(CefRefPtr<CefBrowser> browser,
       constexpr std::size_t kMaxText = std::size_t{256} * 1024;
       delegate_->ShowUtility(
           UtilityForDecodeCommand(*command),
-          params->GetSelectionText().ToString().substr(0, kMaxText));
+          std::string(
+              Utf8Prefix(params->GetSelectionText().ToString(), kMaxText)));
       break;
     }
     default:

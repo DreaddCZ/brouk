@@ -107,12 +107,14 @@ std::optional<Error> BitwardenSource::Unlock(std::string_view master_password,
                      ? std::string(kBitwardenNotSignedInError)
                      : status.problem};
   }
-  Lock(false);
+  // An open vault stays open if this fails: a mistyped password when asked
+  // again for one login must not lock the others.
   Result<std::string> session = cli_->Unlock(master_password);
   if (!session) {
     LogDebug() << "Bitwarden: unlocking failed: " << session.error().message;
     return session.error();
   }
+  Lock(false);
   LogDebug() << "Bitwarden: unlocked with the master password";
   session_ = std::move(session).value();
   last_use_ = now;

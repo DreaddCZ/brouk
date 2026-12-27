@@ -828,6 +828,9 @@ class AppPasswordsPage : public PasswordsPageDelegate {
                                                length:text.size()
                                              encoding:NSUTF8StringEncoding];
     [pasteboard setString:value ?: @"" forType:NSPasteboardTypeString];
+    // Clipboard history programs leave out what carries this type
+    // (nspasteboard.org).
+    [pasteboard setString:@"" forType:@"org.nspasteboard.ConcealedType"];
   }
   void SaveCsv(std::string csv, SaveDone done) override {
     NSWindow* window = Controller().window;

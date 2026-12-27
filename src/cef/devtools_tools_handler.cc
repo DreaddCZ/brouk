@@ -19,6 +19,7 @@
 #include "core/security_check.h"
 #include "core/service_workers.h"
 #include "core/tab_environment.h"
+#include "core/utf8_text.h"
 #include "include/cef_parser.h"
 #include "include/wrapper/cef_helpers.h"
 
@@ -171,9 +172,10 @@ std::optional<TabEnvironment> EnvironmentFrom(
       location.latitude = NumberOf(at, "latitude");
       location.longitude = NumberOf(at, "longitude");
       location.accuracy = NumberOf(at, "accuracy");
-      location.label = at->GetType("label") == VTYPE_STRING
-                           ? at->GetString("label").ToString().substr(0, 100)
-                           : std::string();
+      location.label =
+          at->GetType("label") == VTYPE_STRING
+              ? std::string(Utf8Prefix(at->GetString("label").ToString(), 100))
+              : std::string();
     }
     env.location = location;
   }

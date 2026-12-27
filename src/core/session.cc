@@ -16,6 +16,7 @@
 
 #include "core/profile_id.h"
 #include "core/utf8_path.h"
+#include "core/utf8_text.h"
 #include "core/yaml_io.h"
 
 namespace brouk {
@@ -70,7 +71,7 @@ std::optional<SessionTab> TabFromYaml(const YamlNode& node) {
   }
   SessionTab tab{.url = *url, .title = "", .profile = *profile};
   if (const std::string* title = ScalarOf(node, "title")) {
-    tab.title = title->substr(0, kMaxTitleLength);
+    tab.title = Utf8Prefix(*title, kMaxTitleLength);
   }
   const std::string* pinned = ScalarOf(node, "pinned");
   tab.pinned = pinned && *pinned == "true";

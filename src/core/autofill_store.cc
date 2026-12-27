@@ -5,6 +5,7 @@
 
 #include "core/autofill_rules.h"
 #include "core/json.h"
+#include "core/utf8_text.h"
 
 namespace brouk {
 
@@ -36,7 +37,7 @@ std::optional<AutofillEntry> EntryFromJson(const JsonValue& json) {
     return std::nullopt;
   }
   AutofillEntry entry;
-  entry.label = json.StringOr("label", "").substr(0, kMaxValueBytes);
+  entry.label = Utf8Prefix(json.StringOr("label", ""), kMaxValueBytes);
   entry.origin_site = json.StringOr("origin_site", "").substr(0, 255);
   entry.created = json.IntegerOr("created", 0);
   if (const JsonValue* values = json.Find("values");
@@ -45,7 +46,8 @@ std::optional<AutofillEntry> EntryFromJson(const JsonValue& json) {
       std::optional<AutofillField> field = AutofillFieldFromName(member.key);
       if (field && static_cast<std::size_t>(*field) < kAutofillStoredFields &&
           member.value.kind == JsonValue::Kind::kString) {
-        entry.Set(*field, member.value.string.substr(0, kMaxValueBytes));
+        entry.Set(*field,
+                  std::string(Utf8Prefix(member.value.string, kMaxValueBytes)));
       }
     }
   }
@@ -69,14 +71,14 @@ std::optional<CustomField> CustomFromJson(const JsonValue& json) {
     return std::nullopt;
   }
   CustomField field;
-  field.name = json.StringOr("name", "").substr(0, kMaxValueBytes);
-  field.value = json.StringOr("value", "").substr(0, kMaxValueBytes);
+  field.name = Utf8Prefix(json.StringOr("name", ""), kMaxValueBytes);
+  field.value = Utf8Prefix(json.StringOr("value", ""), kMaxValueBytes);
   if (const JsonValue* words = json.Find("label_words");
       words && words->kind == JsonValue::Kind::kArray) {
     for (const JsonValue& word : words->items) {
       if (word.kind == JsonValue::Kind::kString && !word.string.empty() &&
           field.label_words.size() < 50) {
-        field.label_words.push_back(word.string.substr(0, 200));
+        field.label_words.emplace_back(Utf8Prefix(word.string, 200));
       }
     }
   }

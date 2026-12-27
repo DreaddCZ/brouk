@@ -82,8 +82,8 @@ target_include_directories(brouk_adblock_rs SYSTEM INTERFACE "${BROUK_ADBLOCK_DI
 set(BROUK_ADBLOCK_RESOURCES "${CMAKE_BINARY_DIR}/adblock-resources.json")
 if(NOT EXISTS "${BROUK_ADBLOCK_RESOURCES}")
   file(DOWNLOAD
-    "https://raw.githubusercontent.com/brave/adblock-resources/60346357addf85035833f3731cb025b058f9600d/dist/resources.json"
+    "https://raw.githubusercontent.com/brave/adblock-resources/70528df4d81c381d5b8073eabe52f3a9ef64489c/dist/resources.json"
     "${BROUK_ADBLOCK_RESOURCES}"
-    EXPECTED_HASH SHA256=d085eb0754b7a54d9e1a18a0314b1946b066f61a15457de834d98beb53b4e40f
+    EXPECTED_HASH SHA256=c5ebf186df2490f85f13028ecd65de63277d53439be83870372a06ed004f6bb5
     TLS_VERIFY ON)
 endif()

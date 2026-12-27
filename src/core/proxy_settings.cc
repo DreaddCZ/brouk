@@ -206,15 +206,50 @@ bool IsSafeOptionValue(std::string_view value) {
          });
 }
 
+// The hosts of -J and ProxyJump: "[user@]host[:port]" or an ssh:// address,
+// several separated by commas. ssh puts them into a command line it gives to
+// the shell, so nothing but host names may pass.
+bool IsValidJumpList(std::string_view text) {
+  while (true) {
+    const std::size_t comma = text.find(',');
+    std::string_view host = text.substr(0, comma);
+    constexpr std::string_view kScheme = "ssh://";
+    if (host.starts_with(kScheme)) {
+      host.remove_prefix(kScheme.size());
+      if (host.ends_with('/')) {
+        host.remove_suffix(1);
+      }
+    }
+    // A colon is the port's unless it is inside [an IPv6 address].
+    if (const std::size_t colon = host.rfind(':');
+        colon != std::string_view::npos &&
+        host.find(']', colon) == std::string_view::npos) {
+      if (!ParseNumber(host.substr(colon + 1), 1, 65535)) {
+        return false;
+      }
+      host = host.substr(0, colon);
+    }
+    if (!IsValidSshHost(host)) {
+      return false;
+    }
+    if (comma == std::string_view::npos) {
+      return true;
+    }
+    text.remove_prefix(comma + 1);
+  }
+}
+
 bool IsAllowedSshConfig(std::string_view key_value) {
   const std::size_t equals = key_value.find('=');
   if (equals == std::string_view::npos) {
     return false;
   }
   const std::string key = Lower(Trim(key_value.substr(0, equals)));
+  const std::string_view value = Trim(key_value.substr(equals + 1));
   return std::ranges::find(kAllowedSshConfigKeys, key) !=
              kAllowedSshConfigKeys.end() &&
-         IsSafeOptionValue(Trim(key_value.substr(equals + 1)));
+         IsSafeOptionValue(value) &&
+         (key != "proxyjump" || IsValidJumpList(value));
 }
 
 std::optional<ProxyServer> ServerSetting(const Settings& settings,
@@ -481,6 +516,9 @@ Result<std::vector<std::string>> ParseSshOptions(std::string_view text) {
       const std::string_view value = tokens[i + 1];
       if (token == "-p" && !ParseNumber(value, 1, 65535)) {
         return Error{"ssh option -p needs a port number"};
+      }
+      if (token == "-J" && !IsValidJumpList(value)) {
+        return Error{"ssh option -J needs a host such as me@jump.example.com"};
       }
       if (token == "-o" && !IsAllowedSshConfig(value)) {
         return not_allowed("-o " + std::string(value));

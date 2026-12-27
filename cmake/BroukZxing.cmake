@@ -19,8 +19,8 @@ foreach(format 1D AZTEC DATAMATRIX MAXICODE PDF417)
   set(ZXING_ENABLE_${format} OFF CACHE BOOL "" FORCE)
 endforeach()
 FetchContent_Declare(zxing
-  URL https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v3.1.1.tar.gz
-  URL_HASH SHA256=7286b1e6ade66fe82b7c8208b4595deeb55d6486b410834fdc65702f46650542
+  URL https://github.com/zxing-cpp/zxing-cpp/archive/refs/tags/v3.2.2.tar.gz
+  URL_HASH SHA256=0eedf11b78ec465538c5b168b27fcfcdf702cf6b554e054c8127ceeb7f97f503
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
   SYSTEM)
 FetchContent_MakeAvailable(zxing)
