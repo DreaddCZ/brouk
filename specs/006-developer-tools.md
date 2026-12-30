@@ -1,6 +1,6 @@
 # 006 – Developer tools
 
-- **Status:** done
+- **Status:** in-progress
 - **Priority:** P1
 - **Depends on:** 001, 003, 004, 005, 010
 
@@ -43,6 +43,11 @@ Built as HTML/TypeScript pages (001) on top of the Chrome DevTools Protocol and 
 - Each request keeps its method, URL with query parameters, headers and body (JSON, form or raw). Request names are generated from method and path; requests are grouped in folders by host.
 - **Secrets become variables:** `Authorization` and `Cookie` headers and other secret-looking values (a configurable list of header names, e.g. `x-api-key`) are replaced by `{{variables}}`. The real values go into a separate **environment file**; when exporting, the user chooses whether to create it. Without it, the collection contains no secrets.
 - Each host is replaced by a `{{baseUrl…}}` variable defined in the environment file, so the collection can be pointed at another environment.
+- **Responses** can be exported as saved examples (status, headers, body); the user chooses at export:
+  - **None** (default).
+  - **Structure only:** header names and JSON bodies with every value replaced by a placeholder of its type; other bodies are left out.
+  - **Full:** real values, with secrets hidden: `Set-Cookie` values, the configured secret headers, JWTs, secrets sent with the exported requests, and fields with secret-looking names (e.g. `access_token`, `password`). Personal data stays, and the user is told so.
+  - Binary bodies, bodies over 256 kB and bodies Chromium no longer has are left out; the request is still exported, and the user is told how many are missing.
 
 ### Remote debugging
 
@@ -85,6 +90,11 @@ Requests and export
 - [x] Selected requests export to a Postman Collection v2.1 JSON file that imports without errors into current Postman and Bruno, keeping method, URL, query parameters, headers and body.
 - [x] In the exported collection, `Authorization`, `Cookie` and configured secret headers are `{{variables}}`; the collection file contains no secret values.
 - [x] The user can choose to also export an environment file with the secret values and base URLs.
+- [ ] The user can choose to export no responses, their structure only, or full responses; the default is none.
+- [ ] Exported responses are shown as examples in current Postman and Bruno, with status, headers and body.
+- [ ] A structure-only export contains no values from response headers (except `Content-Type`) or bodies.
+- [ ] A full export hides cookies, secret headers, JWTs, secrets sent with the requests and secret-looking fields in responses, and warns about personal data.
+- [ ] A missing, binary or too large body does not stop the export; the user is told how many are missing.
 
 Request rules
 - [x] A rule can add, replace or remove a request header, add, replace or remove a response header, redirect, or block, for URLs matching its pattern (010 syntax).
@@ -158,3 +168,5 @@ None.
 - 2026-10-23: manual test checklist for the whole spec: `docs/testing/006-developer-tools.md`. The user tests 006 once, when all of it is done, not per pull request.
 - 2026-10-23 (003 shortcuts): the dev tools shortcuts are remappable as `shortcuts.devtools`, `shortcuts.devtools_console` and `shortcuts.devtools_inspect` (settings page, Shortcuts section).
 - 2026-11-03: the user tested the whole checklist; everything works. Spec set to `done`.
+- 2026-12-30 (user request, decided with the user): responses in the Postman export, with a choice of none / structure only / full. Users give the exported collection to an AI to write automated tests, and it needs to know what responses look like. Spec back to `in-progress` until the user has tested it.
+- 2026-12-30 (implementation): `web/tools/responses_logic.ts`. Bodies are read at export with `Network.getResponseBody`, at most 8 MB together; redirects are not asked for a body, because they share the protocol id with the request they led to. In structure-only bodies a list keeps one item of each different shape, and keys that are data (ids, email addresses) become `{key}`. In full bodies, whole numbers beyond JavaScript's precision keep their digits. `Content-Length`, `Content-Encoding` and `Transfer-Encoding` are left out, as the exported body is decoded. Bruno's importer (source read 2026-12-30) turns Postman's saved responses into its own examples and takes the body type from `Content-Type`. The tools page's message limit went from 1 MB to 64 MB, as the export is one message.
