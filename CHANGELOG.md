@@ -2,6 +2,16 @@
 
 What changed in each release of Brouk. Written by `scripts/release` (spec 019).
 
+## 0.9.0 – 2026-12-30
+
+### New
+
+- The Postman export can now include responses as examples. Choose no responses, their structure only, or full responses with known secrets hidden.
+
+### Fixed
+
+- The Postman export now also replaces secrets in request addresses and bodies with variables. Before, only secret headers were replaced, so tokens in addresses and passwords in bodies could end up in the exported file.
+
 ## 0.8.2 – 2026-12-27
 
 ### Changed
