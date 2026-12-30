@@ -94,6 +94,7 @@ Dev tools are switched **per tab** with an always-visible toggle — rules never
 - Select requests → **Export** → a Postman v2.1 collection that Postman and Bruno both import
 - Method, URL, headers and body kept; grouped by host
 - **Secrets become variables:** `Authorization`, cookies and API keys go into a separate environment file — or nowhere
+- **Responses as examples**, if you want them: structure only, or full with known secrets hidden — ready for AI-written tests
 - Hosts become `{{baseUrl}}`, so the same collection runs against test, staging or production
 - **Remote debugging** for Playwright and Puppeteer: off by default, localhost only, clearly shown when on
 

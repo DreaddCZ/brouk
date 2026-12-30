@@ -27,7 +27,9 @@ namespace brouk {
 
 namespace {
 
-constexpr std::size_t kMaxRequestBytes = std::size_t{1} * 1024 * 1024;
+// Exports with response bodies are large: the page allows 8 MB of them, which
+// escaping and UTF-8 can make several times longer.
+constexpr std::size_t kMaxRequestBytes = std::size_t{64} * 1024 * 1024;
 constexpr int kBadRequest = 400;
 constexpr int kFailed = 500;
 

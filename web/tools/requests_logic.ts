@@ -1,5 +1,6 @@
 /** Requests tool (006): filtering and Postman export, kept free of the DOM. */
 import { isRecord } from '../shared/bridge.js';
+import { knownSecrets, toExample, type LoadedBody, type ResponseMode } from './responses_logic.js';
 
 export interface RequestSummary {
   readonly seq: number;
@@ -120,15 +121,26 @@ export interface PostmanExport {
   readonly environment: Record<string, unknown>;
 }
 
+export interface ExportedResponses {
+  readonly mode: ResponseMode;
+  /** By the request's seq. */
+  readonly bodies: ReadonlyMap<number, LoadedBody>;
+}
+
 /**
  * Selected requests as a Postman Collection v2.1, grouped in folders by
  * host. Each host becomes a {{baseUrl_<host>}} variable; values of secret
  * headers become variables too, and their values go only into the
  * environment. Base URLs are also collection variables, so the collection
  * works without the environment (with the secrets left to fill in).
+ * With `responses`, each request that got a response has it as an example.
  */
-export function toPostman(requests: readonly RequestDetails[], name: string, secretHeaders: readonly string[]): PostmanExport {
+export function toPostman(
+  requests: readonly RequestDetails[], name: string, secretHeaders: readonly string[], responses?: ExportedResponses,
+): PostmanExport {
   const secrets = new Set(secretHeaders.map((h) => h.toLowerCase()));
+  // A response may repeat a secret sent with another request.
+  const sentSecrets = knownSecrets(requests.flatMap((r) => r.requestHeaders), secrets);
   const variables = new Map<string, Variable>();
   // Secret values by header, numbered when they differ.
   const secretValues = new Map<string, string>();
@@ -163,20 +175,22 @@ export function toPostman(requests: readonly RequestDetails[], name: string, sec
       }));
     const path = url.pathname.split('/').filter((part) => part !== '');
     const query = [...url.searchParams.entries()].map(([key, value]) => ({ key, value }));
-    const item: Record<string, unknown> = {
-      name: requestName(request.method, request.url),
-      request: {
-        method: request.method,
-        header: headers,
-        url: {
-          raw: `{{${baseKey}}}${url.pathname}${url.search}`,
-          host: [`{{${baseKey}}}`],
-          path,
-          ...(query.length > 0 ? { query } : {}),
-        },
-        ...(request.postData !== undefined ? { body: postmanBody(request) } : {}),
+    const exported = {
+      method: request.method,
+      header: headers,
+      url: {
+        raw: `{{${baseKey}}}${url.pathname}${url.search}`,
+        host: [`{{${baseKey}}}`],
+        path,
+        ...(query.length > 0 ? { query } : {}),
       },
+      ...(request.postData !== undefined ? { body: postmanBody(request) } : {}),
     };
+    const item: Record<string, unknown> = { name: requestName(request.method, request.url), request: exported };
+    if (responses !== undefined && responses.mode !== 'none' && request.status > 0) {
+      const body = responses.bodies.get(request.seq) ?? { kind: 'empty' };
+      item['response'] = [toExample(request, body, exported, responses.mode, secrets, sentSecrets)];
+    }
     const folder = folders.get(url.host) ?? [];
     folder.push(item);
     folders.set(url.host, folder);
@@ -221,4 +235,29 @@ export function exportFileNames(name: string): { collection: string; environment
     collection: `${safe}.postman_collection.json`,
     environment: `${safe}.postman_environment.json`,
   };
+}
+
+/** How many examples of an exported collection had to leave the body out. */
+export function missingBodies(collection: Readonly<Record<string, unknown>>): number {
+  const folders = collection['item'] as readonly { item: readonly { response?: readonly { name: string }[] }[] }[];
+  return folders.flatMap((folder) => folder.item).flatMap((item) => item.response ?? [])
+    .filter((example) => example.name.includes('(body left out: ')).length;
+}
+
+/** What the user is told after an export. */
+export function exportNotice(count: number, mode: ResponseMode, withEnvironment: boolean, missing: number): string {
+  const parts = [`Exported ${count} ${count === 1 ? 'request' : 'requests'}.`];
+  if (withEnvironment) {
+    parts.push('Import both files into Postman or Bruno; the environment file contains the secrets.');
+  } else if (mode !== 'full') {
+    parts.push('The collection contains no secret values.');
+  }
+  if (mode === 'full') {
+    parts.push('The responses contain real data, which may include personal data; known secrets are hidden, but check '
+      + 'the collection before you share it.');
+  }
+  if (missing > 0) {
+    parts.push(`${missing} response ${missing === 1 ? 'body was' : 'bodies were'} left out; the example's name says why.`);
+  }
+  return parts.join(' ');
 }
