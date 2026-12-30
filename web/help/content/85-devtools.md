@@ -26,7 +26,15 @@ Select requests in **Requests** and export them as a **Postman collection** (v2.
 
 - each request keeps its method, address, query, headers and body; requests are grouped by host;
 - each host becomes a `{{baseUrl_…}}` variable, so the collection can be pointed at another environment;
-- secret headers (Authorization, Cookie, API keys — the list is in Settings → [Developer tools](#settings-developer-tools)) become `{{variables}}`. Their real values go into a separate **environment file** only if you choose to create it; without it, the collection contains no secrets.
+- secret headers (Authorization, Cookie, API keys — the list is in Settings → [Developer tools](#settings-developer-tools)) become `{{variables}}`, and so do JWTs and values named like a secret (`access_token`, `password`…) in other headers, addresses and bodies. Their real values go into a separate **environment file** only if you choose to create it; without it, they are not exported at all. No automatic check finds every secret: look through the file before you share it.
+
+**Responses** can be added as saved examples, for instance to show an AI or a colleague what the API returns. Choose next to the export button:
+
+- **No responses** (the default);
+- **Structure only** — status, header names and the JSON body with every value replaced by a placeholder of its type (`"string"`, `0`, `true`); a list keeps one item of each different shape. Bodies that are not JSON are left out;
+- **Full** — status, headers and body with the real values. Cookies, secret headers, JWTs, secrets sent with the requests, and fields named like a secret (`access_token`, `password`…) are replaced by `<hidden>`. Other data, **including personal data, stays**, and no automatic check finds every secret: look through the file before you share it.
+
+Binary bodies and bodies over 256 kB are left out, as are those Chromium no longer has (for example after the page navigated): export before you leave the page. The example's name says when its body is missing.
 
 ### Request rules {#devtools-request-rules}
 

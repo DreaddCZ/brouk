@@ -101,6 +101,19 @@ Have at least two profiles (Profiles → Manage Profiles…).
     resolve from the environment.
 31. Export without the environment file → open the collection in a text
     editor: no token or cookie values in it.
+31a. Choose "Responses: structure only", export → each request with a response
+    has one example; its JSON body has the field names, with `"string"`, `0`
+    and `true` as values.
+31b. Choose "Responses: full", export → the examples have the real values;
+    `Set-Cookie` values, JWTs and fields such as `access_token` are
+    `<hidden>`; the notice warns about personal data. Import into Postman and
+    Bruno → the examples are shown with status, headers and body.
+31c. Reload the page, then export requests from before the reload with "full" →
+    the export succeeds; the notice counts the missing bodies.
+31d. Choose "No responses" → the collection has no examples, as before.
+31e. Export a sign-in request (password in a form or JSON body) and one with
+    `?access_token=…` → both values are `{{variables}}` in the collection;
+    with the environment file imported, the request still works.
 
 ## Request rules
 

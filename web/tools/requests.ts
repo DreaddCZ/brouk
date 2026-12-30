@@ -2,15 +2,19 @@
  * Requests tool (006): the tab's requests since its dev tools were turned
  * on, with filters (type, method, status, text; fetch/XHR by default),
  * details with headers and bodies, and export of selected requests as a
- * Postman Collection v2.1 (Postman and Bruno import it).
+ * Postman Collection v2.1 (Postman and Bruno import it), optionally with
+ * their responses as examples.
  */
 import { button, element, errorText } from '../shared/dom.js';
 import { helpButton } from '../shared/help.js';
 import type { ToolsApi } from './api.js';
 import {
-  exportFileNames, matchesFilters, parseSecretHeaders, toPostman, type Filters, type RequestDetails,
-  type RequestSummary, type StatusFilter, type TypeFilter,
+  exportFileNames, exportNotice, matchesFilters, missingBodies, parseSecretHeaders, toPostman, type Filters,
+  type RequestDetails, type RequestSummary, type StatusFilter, type TypeFilter,
 } from './requests_logic.js';
+import {
+  bodyFromProtocol, kMaxTotalBodyChars, mayHaveBody, type LoadedBody, type ResponseMode,
+} from './responses_logic.js';
 import { formatBytes } from './site_data_logic.js';
 
 export class RequestsTool {
@@ -27,6 +31,8 @@ export class RequestsTool {
   #error: string | null = null;
   #notice: string | null = null;
   #withEnvironment = true;
+  #responses: ResponseMode = 'none';
+  #exporting = false;
   #timer = 0;
   #list: HTMLElement | null = null;
   #details: HTMLElement | null = null;
@@ -111,8 +117,12 @@ export class RequestsTool {
     box.checked = this.#withEnvironment;
     box.addEventListener('change', () => { this.#withEnvironment = box.checked; });
     environment.append(box, ' with environment file (secrets)');
+    const responses = select('Responses in the export', [['none', 'No responses'],
+      ['structure', 'Responses: structure only'], ['full', 'Responses: full']], this.#responses,
+      (v) => { this.#responses = v as ResponseMode; });
+    responses.title = 'Structure only: field names and types, no values. Full: real values, with known secrets hidden.';
     this.#exportButton = button('Export to Postman…', () => void this.#export(), 'primary');
-    bar.append(text, type, method, status, this.#count, clear, this.#exportButton, environment, helpButton('devtools-api-export', 'Export to Postman or Bruno'));
+    bar.append(text, type, method, status, this.#count, clear, this.#exportButton, responses, environment, helpButton('devtools-api-export', 'Export to Postman or Bruno'));
 
     this.#list = element('div', { className: 'request-list' });
     this.#details = element('div', { className: 'request-details' });
@@ -178,7 +188,7 @@ export class RequestsTool {
 
   #updateCount(shown: number): void {
     if (this.#count) this.#count.textContent = `${shown} of ${this.#requests.length}, ${this.#selected.size} selected`;
-    if (this.#exportButton) this.#exportButton.disabled = this.#selected.size === 0;
+    if (this.#exportButton) this.#exportButton.disabled = this.#exporting || this.#selected.size === 0;
   }
 
   async #openRequest(seq: number): Promise<void> {
@@ -244,7 +254,35 @@ export class RequestsTool {
     this.#details.replaceChildren(...parts);
   }
 
+  /** The bodies of the responses to export; failures are kept as reasons. */
+  async #loadBodies(requests: readonly RequestDetails[]): Promise<Map<number, LoadedBody>> {
+    const bodies = new Map<number, LoadedBody>();
+    let total = 0;
+    for (const request of requests) {
+      if (!mayHaveBody(request.method, request.status)) continue;
+      let body: LoadedBody;
+      if (total >= kMaxTotalBodyChars) {
+        body = { kind: 'omitted', reason: 'the export is too large' };
+      } else {
+        try {
+          body = bodyFromProtocol(await this.#api.protocol('Network.getResponseBody', { requestId: request.id }));
+        } catch {
+          // Chromium drops bodies, for example when the page navigates.
+          body = { kind: 'omitted', reason: 'not available' };
+        }
+      }
+      if (body.kind === 'text') total += body.text.length;
+      bodies.set(request.seq, body);
+    }
+    return bodies;
+  }
+
   async #export(): Promise<void> {
+    if (this.#exporting) return;
+    this.#exporting = true;
+    if (this.#exportButton) this.#exportButton.disabled = true;
+    const mode = this.#responses;
+    const withEnvironment = this.#withEnvironment;
     try {
       const page = await this.#api.page();
       const selected = this.#requests.filter((r) => this.#selected.has(r.seq));
@@ -254,19 +292,21 @@ export class RequestsTool {
       try {
         name = new URL(page.url).host || name;
       } catch { /* keep the default */ }
-      const { collection, environment } = toPostman(details, name, parseSecretHeaders(page.secretHeaders));
+      if (mode !== 'none') this.#show(null, 'Reading the responses…');
+      const bodies = mode === 'none' ? new Map<number, LoadedBody>() : await this.#loadBodies(details);
+      const { collection, environment } = toPostman(
+        details, name, parseSecretHeaders(page.secretHeaders), { mode, bodies });
       const files = exportFileNames(name);
       const saved = await this.#api.save(
         { name: files.collection, content: JSON.stringify(collection, null, 2) },
-        this.#withEnvironment ? { name: files.environment, content: JSON.stringify(environment, null, 2) } : null,
+        withEnvironment ? { name: files.environment, content: JSON.stringify(environment, null, 2) } : null,
       );
-      if (saved) {
-        this.#show(null, this.#withEnvironment
-          ? `Exported ${details.length} requests. Import both files into Postman or Bruno; the environment file contains the secrets.`
-          : `Exported ${details.length} requests. The collection contains no secret values.`);
-      }
+      this.#show(null, saved ? exportNotice(details.length, mode, withEnvironment, missingBodies(collection)) : null);
     } catch (error) {
       this.#show(errorText(error), null);
+    } finally {
+      this.#exporting = false;
+      if (this.#exportButton) this.#exportButton.disabled = this.#selected.size === 0;
     }
   }
 }

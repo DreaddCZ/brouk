@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  exportFileNames, matchesFilters, parseDetails, parseSecretHeaders, parseSummary, requestName, toPostman,
+  exportFileNames, matchesFilters, parseDetails, parseSecretHeaders, parseSummary, toPostman,
   variableName, type RequestDetails,
 } from './requests_logic.js';
 
@@ -39,7 +39,6 @@ test('filters', () => {
 });
 
 test('names', () => {
-  assert.equal(requestName('POST', 'https://a.b/x/y?z=1'), 'POST /x/y');
   assert.equal(variableName('api.example.com:8443'), 'api_example_com_8443');
   assert.deepEqual(parseSecretHeaders(' Authorization, Cookie ,, x-api-key'), ['authorization', 'cookie', 'x-api-key']);
   assert.deepEqual(exportFileNames('My: API'), {
