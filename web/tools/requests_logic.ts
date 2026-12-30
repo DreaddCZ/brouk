@@ -1,6 +1,9 @@
 /** Requests tool (006): filtering and Postman export, kept free of the DOM. */
 import { isRecord } from '../shared/bridge.js';
-import { knownSecrets, toExample, type LoadedBody, type ResponseMode } from './responses_logic.js';
+import {
+  hideInText, isSecretName, knownSecrets, requestBodyWithVariables, toExample, type LoadedBody, type Replace,
+  type ResponseMode,
+} from './responses_logic.js';
 
 export interface RequestSummary {
   readonly seq: number;
@@ -88,16 +91,6 @@ export function matchesFilters(request: RequestSummary, filters: Filters): boole
   return text === '' || request.url.toLowerCase().includes(text) || String(request.status).includes(text);
 }
 
-/** "GET /api/users" from method and URL. */
-export function requestName(method: string, url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${method} ${parsed.pathname}`;
-  } catch {
-    return `${method} ${url}`;
-  }
-}
-
 /** A variable name from free text: "api.example.com:8443" -> "api_example_com_8443". */
 export function variableName(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -129,9 +122,9 @@ export interface ExportedResponses {
 
 /**
  * Selected requests as a Postman Collection v2.1, grouped in folders by
- * host. Each host becomes a {{baseUrl_<host>}} variable; values of secret
- * headers become variables too, and their values go only into the
- * environment. Base URLs are also collection variables, so the collection
+ * host. Each host becomes a {{baseUrl_<host>}} variable; secrets in headers,
+ * addresses and bodies become variables too, and their values go only into
+ * the environment. Base URLs are also collection variables, so the collection
  * works without the environment (with the secrets left to fill in).
  * With `responses`, each request that got a response has it as an example.
  */
@@ -139,13 +132,18 @@ export function toPostman(
   requests: readonly RequestDetails[], name: string, secretHeaders: readonly string[], responses?: ExportedResponses,
 ): PostmanExport {
   const secrets = new Set(secretHeaders.map((h) => h.toLowerCase()));
-  // A response may repeat a secret sent with another request.
-  const sentSecrets = knownSecrets(requests.flatMap((r) => r.requestHeaders), secrets);
+  const sentHeaders = requests.flatMap((r) => r.requestHeaders);
+  // Secrets repeated elsewhere in requests. Not cookies: many hold ordinary
+  // words, which would turn parts of addresses into variables.
+  const repeated = knownSecrets(sentHeaders.filter(([name]) => name.toLowerCase() !== 'cookie'), secrets);
+  // What a response may repeat, also of another request.
+  const sentSecrets = new Set(knownSecrets(sentHeaders, secrets));
   const variables = new Map<string, Variable>();
   // Secret values by header, numbered when they differ.
   const secretValues = new Map<string, string>();
-  const secretVariable = (header: string, value: string): string => {
-    const base = variableName(header);
+  const secretVariable = (name: string, value: string): string => {
+    if (value.length >= 8) sentSecrets.add(value);
+    const base = variableName(name) || 'secret';
     for (let n = 1; ; ++n) {
       const key = n === 1 ? base : `${base}_${n}`;
       const known = secretValues.get(key);
@@ -157,7 +155,19 @@ export function toPostman(
       if (known === value) return key;
     }
   };
+  const variable: Replace = (name, value) => {
+    // A repeated secret uses the variable it already has.
+    const known = name === 'secret' ? [...secretValues].find(([, v]) => v === value)?.[0] : undefined;
+    return `{{${known ?? secretVariable(name, value)}}}`;
+  };
+  /** A query or form value: its variable if it is or contains a secret. */
+  const parameter = (name: string, value: string, sent: string): string => {
+    if (value === '' || (!isSecretName(name) && hideInText(value, repeated) === value)) return sent;
+    if (value.length >= 8) sentSecrets.add(value);
+    return variable(name, sent);
+  };
   const folders = new Map<string, Record<string, unknown>[]>();
+  const examples: (() => void)[] = [];
   for (const request of requests) {
     let url: URL;
     try {
@@ -171,30 +181,47 @@ export function toPostman(
       .filter(([header]) => !header.startsWith(':') && header.toLowerCase() !== 'content-length')
       .map(([header, value]) => ({
         key: header,
-        value: secrets.has(header.toLowerCase()) ? `{{${secretVariable(header, value)}}}` : value,
+        value: secrets.has(header.toLowerCase()) || isSecretName(header)
+          ? variable(header, value) : hideInText(value, repeated, variable),
       }));
-    const path = url.pathname.split('/').filter((part) => part !== '');
-    const query = [...url.searchParams.entries()].map(([key, value]) => ({ key, value }));
+    const pathname = hideInText(url.pathname, repeated, variable);
+    const path = pathname.split('/').filter((part) => part !== '');
+    // Text and decoded parameters, in the same order.
+    const parts = url.search.slice(1).split('&').filter((part) => part !== '');
+    const decoded = [...url.searchParams.entries()];
+    const query = decoded.map(([key, value], i) => {
+      const sent = parts[i]?.replace(/^[^=]*=?/, '') ?? '';
+      const result = parameter(key, value, sent);
+      if (result !== sent) parts[i] = `${parts[i]?.split('=', 1)[0] ?? ''}=${result}`;
+      return { key, value: result === sent ? value : result };
+    });
+    const search = parts.length > 0 ? `?${parts.join('&')}` : '';
     const exported = {
       method: request.method,
       header: headers,
       url: {
-        raw: `{{${baseKey}}}${url.pathname}${url.search}`,
+        raw: `{{${baseKey}}}${pathname}${search}`,
         host: [`{{${baseKey}}}`],
         path,
         ...(query.length > 0 ? { query } : {}),
       },
-      ...(request.postData !== undefined ? { body: postmanBody(request) } : {}),
+      ...(request.postData !== undefined ? { body: postmanBody(request, repeated, parameter, variable) } : {}),
     };
-    const item: Record<string, unknown> = { name: requestName(request.method, request.url), request: exported };
+    const item: Record<string, unknown> = { name: `${request.method} ${pathname}`, request: exported };
     if (responses !== undefined && responses.mode !== 'none' && request.status > 0) {
       const body = responses.bodies.get(request.seq) ?? { kind: 'empty' };
-      item['response'] = [toExample(request, body, exported, responses.mode, secrets, sentSecrets)];
+      const mode = responses.mode;
+      // Once the secrets of all requests are known.
+      examples.push(() => {
+        const sent = [...sentSecrets].sort((a, b) => b.length - a.length);
+        item['response'] = [toExample(request, body, exported, mode, secrets, sent)];
+      });
     }
     const folder = folders.get(url.host) ?? [];
     folder.push(item);
     folders.set(url.host, folder);
   }
+  for (const add of examples) add();
   const collection = {
     info: {
       name,
@@ -213,19 +240,24 @@ export function toPostman(
   return { collection, environment };
 }
 
-function postmanBody(request: RequestDetails): Record<string, unknown> {
+function postmanBody(
+  request: RequestDetails, secrets: readonly string[],
+  parameter: (name: string, value: string, sent: string) => string, variable: Replace,
+): Record<string, unknown> {
   const body = request.postData ?? '';
   const type = request.requestHeaders.find(([h]) => h.toLowerCase() === 'content-type')?.[1].toLowerCase() ?? '';
   if (type.includes('application/x-www-form-urlencoded')) {
     return {
       mode: 'urlencoded',
-      urlencoded: [...new URLSearchParams(body).entries()].map(([key, value]) => ({ key, value })),
+      urlencoded: [...new URLSearchParams(body).entries()]
+        .map(([key, value]) => ({ key, value: parameter(key, value, value) })),
     };
   }
+  const raw = requestBodyWithVariables(body, secrets, variable);
   if (type.includes('json')) {
-    return { mode: 'raw', raw: body, options: { raw: { language: 'json' } } };
+    return { mode: 'raw', raw, options: { raw: { language: 'json' } } };
   }
-  return { mode: 'raw', raw: body };
+  return { mode: 'raw', raw };
 }
 
 /** A file name from free text: "Example API" -> "Example API.postman_collection.json". */
@@ -249,8 +281,8 @@ export function exportNotice(count: number, mode: ResponseMode, withEnvironment:
   const parts = [`Exported ${count} ${count === 1 ? 'request' : 'requests'}.`];
   if (withEnvironment) {
     parts.push('Import both files into Postman or Bruno; the environment file contains the secrets.');
-  } else if (mode !== 'full') {
-    parts.push('The collection contains no secret values.');
+  } else {
+    parts.push('Secrets found in the requests are {{variables}} without their values.');
   }
   if (mode === 'full') {
     parts.push('The responses contain real data, which may include personal data; known secrets are hidden, but check '

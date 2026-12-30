@@ -55,7 +55,7 @@ export function bodyFromProtocol(result: Readonly<Record<string, unknown>>): Loa
 /** True for names of JSON fields, parameters and elements that hold secrets. */
 export function isSecretName(name: string): boolean {
   const plain = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return /password|passwd|passphrase|secret|apikey|privatekey|accesskey|credential|authorization|signature|sessionid/
+  return /password|passwd|passphrase|secret|apikey|privatekey|accesskey|credential|authorization|signature|sessionid|assertion|codeverifier|samlresponse/
     .test(plain) || /(token|pwd|jwt|cookie)$/.test(plain) || ['sid', 'sig', 'otp', 'pin'].includes(plain);
 }
 
@@ -77,39 +77,83 @@ export function knownSecrets(headers: readonly HeaderPair[], secretHeaders: Read
   return [...found].filter((value) => value.length >= 8).sort((a, b) => b.length - a.length);
 }
 
-/** Hides secrets in text that is not (or is inside) JSON. */
-export function hideInText(text: string, secrets: readonly string[]): string {
-  let result = text;
-  for (const secret of secrets) result = result.replaceAll(secret, kHidden);
+/** What a secret is replaced by, given its name ("password") and value. */
+export type Replace = (name: string, value: string) => string;
+
+const hide: Replace = () => kHidden;
+
+/** Replaces secrets in text that is not (or is inside) JSON. */
+export function hideInText(text: string, secrets: readonly string[], replace: Replace = hide): string {
+  const named = (all: string, before: string, name: string, value: string, after: string): string =>
+    (isSecretName(name) && value !== '' ? `${before}${replace(name, value)}${after}` : all);
   // The patterns start only at the start of a word, so that long text from
-  // a page cannot make them slow.
-  return result
-    .replace(/(?<![\w-])eyJ[\w-]*(?:\.[\w-]*){2,4}/g, kHidden)
-    .replace(/(?<!\w)(Bearer +)[\w.~+/=-]{8,}/gi, `$1${kHidden}`)
-    .replace(/(?<![\w.-])([\w.-]+)=([^&\s"'<>#;]+)/g,
-      (all: string, name: string) => (isSecretName(name) ? `${name}=${kHidden}` : all))
-    .replace(/"([\w.-]+)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g,
-      (all: string, name: string, colon: string) => (isSecretName(name) ? `"${name}"${colon}"${kHidden}"` : all))
-    .replace(/<([\w:.-]+)(\s[^<>]*)?>[^<]+(?=<)/g,
-      (all: string, name: string, attributes: string | undefined) =>
-        (isSecretName(name) ? `<${name}${attributes ?? ''}>${kHidden}` : all));
+  // a page cannot make them slow. Named values go first, so that nothing is
+  // replaced twice.
+  let result = text
+    // JSON in other text; the closing quote may be cut off.
+    .replace(/("([\w.-]+)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/g,
+      (all: string, before: string, name: string, value: string, after: string) => named(all, before, name, value, after))
+    .replace(/(<([\w:.-]+)(?:\s[^<>]*)?>)([^<]+)(?=<)/g,
+      (all: string, before: string, name: string, value: string) => named(all, before, name, value, ''))
+    // A field of a multipart form.
+    .replace(/(form-data; name="([^"\r\n]*)"[^\r\n]*(?:\r?\n[^\r\n]+)*\r?\n\r?\n)([^\r\n]+)/g,
+      (all: string, before: string, name: string, value: string) => named(all, before, name, value, ''))
+    .replace(/(?<![\w.-])(([\w.-]+)=)([^&\s"'<>#;{}]+)/g,
+      (all: string, before: string, name: string, value: string) => named(all, before, name, value, ''))
+    .replace(/(?<!\w)(Bearer +)([\w.~+/=-]{8,})/gi,
+      (_all: string, before: string, value: string) => `${before}${replace('token', value)}`)
+    .replace(/(?<![\w-])eyJ[\w-]*(?:\.[\w-]*){2,4}/g, (value) => replace('jwt', value));
+  for (const secret of secrets) result = result.replaceAll(secret, () => replace('secret', secret));
+  return result;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A copy with secrets hidden; `secret` when a parent has a secret name. */
-function hideInJson(value: unknown, secrets: readonly string[], secret: boolean): unknown {
-  if (typeof value === 'string') return secret && value !== '' ? kHidden : hideInText(value, secrets);
-  if (typeof value === 'number') return secret ? 0 : value;
-  if (Array.isArray(value)) return (value as unknown[]).map((item) => hideInJson(item, secrets, secret));
-  // Object.fromEntries also keeps a "__proto__" member as plain data.
-  if (isObject(value) && !isRawNumber(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-      [hideInText(key, secrets), hideInJson(item, secrets, secret || isSecretName(key))]));
+/**
+ * A copy with secrets replaced; `parent` is the secret name the value is
+ * under, if any, and `number` replaces a number there.
+ */
+function hideInJson(
+  value: unknown, secrets: readonly string[], replace: Replace, number: (name: string, value: string) => unknown,
+  parent: string | null = null,
+): unknown {
+  if (typeof value === 'string') {
+    return parent !== null && value !== '' ? replace(parent, value) : hideInText(value, secrets, replace);
   }
-  return secret && isRawNumber(value) ? 0 : value;
+  if (typeof value === 'number' || isRawNumber(value)) {
+    return parent !== null ? number(parent, JSON.stringify(value)) : value;
+  }
+  if (Array.isArray(value)) {
+    return (value as unknown[]).map((item) => hideInJson(item, secrets, replace, number, parent));
+  }
+  // Object.fromEntries also keeps a "__proto__" member as plain data.
+  if (isObject(value)) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [hideInText(key, secrets, replace),
+      hideInJson(item, secrets, replace, number, isSecretName(key) ? key : parent)]));
+  }
+  return value;
+}
+
+/**
+ * A request body (not a form) with its secrets replaced by variables;
+ * unchanged, also in its formatting, when it has none. `variable` gives the
+ * text to use for a name and a value.
+ */
+export function requestBodyWithVariables(body: string, secrets: readonly string[], variable: Replace): string {
+  if (/^\s*[[{]/.test(body)) {
+    try {
+      const data = parseKeepingNumbers(body);
+      // Variables are filled in as text, so inside JSON their values are escaped.
+      const result = JSON.stringify(hideInJson(data, secrets,
+        (name, value) => variable(name, JSON.stringify(value).slice(1, -1)),
+        (name, value) => `#number${variable(name, value)}`));
+      // A number's variable stands without quotes.
+      return result === JSON.stringify(data) ? body : result.replace(/"#number(\{\{\w+\}\})"/g, '$1');
+    } catch { /* not JSON (it may be shortened): treated as text */ }
+  }
+  return hideInText(body, secrets, variable);
 }
 
 /** Object keys that are data (an id, an email address), not a field name. */
@@ -164,7 +208,7 @@ function exportedBody(body: LoadedBody, mode: ResponseMode, secrets: readonly st
   if (body.kind !== 'text') return body;
   try {
     const data = mode === 'structure' ? JSON.parse(body.text) as unknown : parseKeepingNumbers(body.text);
-    const result = mode === 'structure' ? structureOf(data) : hideInJson(data, secrets, false);
+    const result = mode === 'structure' ? structureOf(data) : hideInJson(data, secrets, hide, () => 0);
     return { kind: 'text', text: JSON.stringify(result, null, 2) };
   } catch (error) {
     // Anything but a syntax error is JSON nested too deeply to go through:

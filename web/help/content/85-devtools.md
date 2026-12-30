@@ -26,7 +26,7 @@ Select requests in **Requests** and export them as a **Postman collection** (v2.
 
 - each request keeps its method, address, query, headers and body; requests are grouped by host;
 - each host becomes a `{{baseUrl_…}}` variable, so the collection can be pointed at another environment;
-- secret headers (Authorization, Cookie, API keys — the list is in Settings → [Developer tools](#settings-developer-tools)) become `{{variables}}`. Their real values go into a separate **environment file** only if you choose to create it; without it, these headers' values are not exported at all.
+- secret headers (Authorization, Cookie, API keys — the list is in Settings → [Developer tools](#settings-developer-tools)) become `{{variables}}`, and so do JWTs and values named like a secret (`access_token`, `password`…) in other headers, addresses and bodies. Their real values go into a separate **environment file** only if you choose to create it; without it, they are not exported at all. No automatic check finds every secret: look through the file before you share it.
 
 **Responses** can be added as saved examples, for instance to show an AI or a colleague what the API returns. Choose next to the export button:
 

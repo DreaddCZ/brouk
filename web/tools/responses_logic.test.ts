@@ -128,9 +128,63 @@ test('Postman export with responses', () => {
 });
 
 test('notice after the export', () => {
-  assert.equal(exportNotice(2, 'none', false, 0), 'Exported 2 requests. The collection contains no secret values.');
+  assert.equal(exportNotice(2, 'none', false, 0), 'Exported 2 requests. Secrets found in the requests are {{variables}} without their values.');
   const full = exportNotice(1, 'full', false, 1);
   assert.ok(/personal data/.test(full));
   assert.ok(/1 response body was left out/.test(full));
   assert.ok(!/no secret values/.test(full));
+});
+
+test('secrets in addresses, headers and bodies of requests become variables', () => {
+  const base: RequestDetails = {
+    seq: 1, id: '1', url: '', method: 'POST', type: 'Fetch', status: 200, mimeType: '', finished: true, error: '',
+    started: 0, duration: 0, size: 1, requestHeaders: [], responseHeaders: [['Content-Type', 'application/json']],
+  };
+  const json = ['Content-Type', 'application/json'] as const;
+  const requests: RequestDetails[] = [
+    { ...base, url: 'https://a.example/x?page=2&access_token=url%2Fsecret&q=a+b',
+      requestHeaders: [['X-Csrf-Token', 'csrf-secret'], ['Referer', 'https://a.example/?api_key=referer-secret&b=1']] },
+    { ...base, seq: 2, url: `https://a.example/u/${kJwt}/z`, requestHeaders: [json],
+      postData: '{"user":"ann","password":"p\\"quoted","pin":1234,"id":12345678901234567890}' },
+    { ...base, seq: 3, url: 'https://a.example/form', postData: 'user=ann&password=form%20secret',
+      requestHeaders: [['Content-Type', 'application/x-www-form-urlencoded']] },
+    { ...base, seq: 4, url: 'https://a.example/multi', requestHeaders: [['Content-Type', 'multipart/form-data; boundary=b']],
+      postData: '--b\r\nContent-Disposition: form-data; name="password"\r\n\r\nmulti-secret\r\n--b--' },
+    { ...base, seq: 5, url: 'https://a.example/cut', requestHeaders: [json], postData: '{"a":1,"password":"cut-secr' },
+    { ...base, seq: 6, url: 'https://a.example/plain?a=1', requestHeaders: [json], postData: '{ "a": 1 }' },
+  ];
+  const bodies = new Map<number, LoadedBody>([[1, { kind: 'text', text: '{"echo":"form secret"}' }]]);
+  const { collection, environment } = toPostman(requests, 'x', ['authorization'], { mode: 'full', bodies });
+  const text = JSON.stringify(collection);
+  for (const secret of ['url%2Fsecret', 'url/secret', 'csrf-secret', 'referer-secret', 'eyJ', 'quoted', '1234,', 'form secret',
+    'multi-secret', 'cut-secr']) {
+    assert.ok(!text.includes(secret), secret);
+  }
+  type Request = { header: { key: string; value: string }[]; url: { raw: string; query?: unknown }; body?: Record<string, unknown> };
+  const items = (collection['item'] as { item: { name: string; request: Request }[] }[])[0]?.item ?? [];
+  assert.equal(items[0]?.request.url.raw, '{{baseUrl_a_example}}/x?page=2&access_token={{access_token}}&q=a+b');
+  assert.deepEqual(items[0]?.request.url.query,
+    [{ key: 'page', value: '2' }, { key: 'access_token', value: '{{access_token}}' }, { key: 'q', value: 'a b' }]);
+  assert.deepEqual(items[0]?.request.header, [{ key: 'X-Csrf-Token', value: '{{x_csrf_token}}' },
+    { key: 'Referer', value: 'https://a.example/?api_key={{api_key}}&b=1' }]);
+  assert.equal(items[1]?.name, 'POST /u/{{jwt}}/z');
+  const raw = String(items[1]?.request.body?.['raw']);
+  assert.equal(raw, '{"user":"ann","password":"{{password}}","pin":{{pin}},"id":12345678901234567890}');
+  assert.deepEqual(items[2]?.request.body?.['urlencoded'],
+    [{ key: 'user', value: 'ann' }, { key: 'password', value: '{{password_2}}' }]);
+  assert.equal(items[5]?.request.body?.['raw'], '{ "a": 1 }');
+  assert.equal(items[5]?.request.url.raw, '{{baseUrl_a_example}}/plain?a=1');
+  // With the environment filled in, the body is the one that was sent.
+  const values = new Map((environment['values'] as { key: string; value: string }[]).map((v) => [v.key, v.value]));
+  assert.equal(raw.replace(/\{\{(\w+)\}\}/g, (_all, key: string) => values.get(key) ?? ''), requests[1]?.postData);
+  assert.equal(values.get('access_token'), 'url%2Fsecret');
+});
+
+test('a token repeated in a request uses the same variable', () => {
+  const { collection } = toPostman([{
+    seq: 1, id: '1', url: 'https://a.example/x', method: 'POST', type: 'Fetch', status: 0, mimeType: '', finished: true,
+    error: '', started: 0, duration: 0, size: 1, requestHeaders: [['X-Key', 'opaque-value']], responseHeaders: [],
+    postData: 'say opaque-value',
+  }], 'x', ['x-key']);
+  assert.ok(JSON.stringify(collection).includes('say {{x_key}}'));
 });

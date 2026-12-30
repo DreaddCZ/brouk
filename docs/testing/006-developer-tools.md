@@ -111,6 +111,9 @@ Have at least two profiles (Profiles → Manage Profiles…).
 31c. Reload the page, then export requests from before the reload with "full" →
     the export succeeds; the notice counts the missing bodies.
 31d. Choose "No responses" → the collection has no examples, as before.
+31e. Export a sign-in request (password in a form or JSON body) and one with
+    `?access_token=…` → both values are `{{variables}}` in the collection;
+    with the environment file imported, the request still works.
 
 ## Request rules
 
